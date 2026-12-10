@@ -148,6 +148,10 @@
                         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
                         {{ fmtDate(p.created_at) }}
                       </span>
+                      <span v-if="avatarLectureIds.has(p.id)" class="meta-avatar">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>
+                        {{ t('avatar.badge') }}
+                      </span>
                     </div>
                   </div>
                   <div class="item-actions">
@@ -679,6 +683,7 @@ import { useAuthStore } from '~/stores/auth.store'
 import { useClassesStore } from '~/stores/classes.store'
 import { useI18n } from '~/composables/useI18n'
 import { extractFilesFromText, stripFilesFromText, withNameFragment, fileNameFromUrl } from '~/composables/useAttachments'
+import { useAvatarLessonsSvc } from '~/services/avatarLessons'
 import { cleanLectureTitle as cleanTitle, fileEntryToLink, getFullBody } from '~/composables/usePostBody'
 import { useUploadSvc } from '~/services/uploads'
 import type { Assignment, Submission } from '~/services/assignments'
@@ -717,6 +722,9 @@ watch(tab, () => { coverCollapsed.value = false })
 const showCreate = ref(false)
 const showCreateAssignment = ref(false)
 const allPosts = ref<any[]>([])
+// Лекции этого класса, у которых есть занятие с аватаром (значок в списке).
+const avatarSvc = useAvatarLessonsSvc()
+const avatarLectureIds = ref<Set<number>>(new Set())
 const assignments = ref<Assignment[]>([])
 const mySubmissions = ref<Submission[]>([])
 
@@ -1265,6 +1273,10 @@ onMounted(async () => {
     // чтобы обложка не перезапрашивалась по заново подписанному URL.
     currentClass.value = classesStore.byId(classId.value) || cls
     allPosts.value = posts
+    // Значок «Аватар» — приятное дополнение: его сбой не должен ломать класс.
+    avatarSvc.lectureIdsWithAvatar(classId.value)
+      .then(ids => { avatarLectureIds.value = new Set(ids) })
+      .catch(() => {})
     // Архивному ученику ИИ-чат недоступен — не открываем эту вкладку.
     if (isArchivedForUser.value && tab.value === 'ai') tab.value = 'lectures'
     // Преподавателю/админу yearly-класса — подгрузить список учебных лет.
@@ -1422,6 +1434,7 @@ html.dark .tab-action-bar{box-shadow:0 8px 12px -10px rgba(0,0,0,.4)}
 .item-title{font-size:14.5px;font-weight:700;color:var(--text1);letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .item-desc{font-size:12.5px;color:var(--text4);margin-bottom:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.4}
 .item-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.meta-avatar{display:flex;align-items:center;gap:4px;font-size:11px;font-weight:650;color:var(--teal-d);background:var(--teal-l);padding:3px 9px;border-radius:100px}
 .meta-date,.meta-files{display:flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:var(--text4);background:var(--surface2);padding:3px 9px;border-radius:100px}
 
 .item-row.item-disabled{cursor:default;opacity:.75}

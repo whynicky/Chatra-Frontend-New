@@ -605,16 +605,8 @@ const onCreated = async (cls: any) => {
   await preloadImage(cls?.cover_thumbnail || cls?.cover_image)
   await refresh(true)
   if (cls?.id) {
-    // Бэкенд не делает auto-join владельца при создании класса — требуется
-    // отдельный POST. 409 already_member глотаем (повторный вход), всё
-    // остальное — тост: лучше узнать, чем молча остаться без членства.
-    try {
-      await classesSvc.join(cls.id)
-    } catch (e: any) {
-      if (e?.response?.status !== 409) {
-        toast.err(e?.response?.data?.detail || t('general.error'))
-      }
-    }
+    // Владелец уже имеет доступ через created_by. Эндпоинт /join предназначен
+    // только для студентов, поэтому не отправляем преподавателя в этот поток.
     if (!joinedIds.value.includes(cls.id)) { joinedIds.value.push(cls.id); saveJoined() }
   }
 }

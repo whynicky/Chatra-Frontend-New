@@ -57,6 +57,13 @@ pnpm-debug.log*
 *.swo
 *~
 
+# Generated Chatra demo video assets
+video-demo/remotion/public/captures/
+video-demo/remotion/public/captures-60/
+video-demo/remotion/public/audio/
+video-demo/audio/.cache/
+video-demo/final/*.mp4
+
 # Editors and operating systems
 .idea/
 .vscode/

@@ -3,7 +3,7 @@
     <div v-if="loading" class="lec-loading"><div class="spin-ring"></div></div>
 
     <template v-else-if="post">
-      <div class="lec-left" :class="{ collapsed: isCollapsed }" v-show="!isMobile || !hasActiveFile">
+      <div class="lec-left" :class="{ collapsed: isCollapsed }" v-show="!isMobile || !hasActivePane">
         <!-- Кнопка вне .lec-left-inner: колонка схлопывается, а способ вернуть
              её обратно должен остаться на экране. -->
         <button
@@ -31,6 +31,7 @@
               :files="files"
               @open-file="openFile"
             />
+            <LectureAvatarCard :state="avatar" :active="hasAvatarPane" @open="openAvatar" />
             <MaterialListPanel :files="files" :active-index="activeIndex" @open="openFile" />
 
             <div class="lec-highlights">
@@ -46,8 +47,8 @@
         </div>
       </div>
 
-      <div class="lec-right" v-if="!isMobile || hasActiveFile">
-        <NuxtPage v-if="hasActiveFile" />
+      <div class="lec-right" v-if="!isMobile || hasActivePane">
+        <NuxtPage v-if="hasActivePane" />
         <LectureEmptyPreview v-else />
       </div>
     </template>
@@ -69,6 +70,7 @@ import { provideLectureData, type LecturePost } from '~/composables/useLectureDa
 import { useSidePanelCollapse } from '~/composables/useSidePanelCollapse'
 import { useHighlights, type Highlight } from '~/composables/useHighlights'
 import { paintHighlights } from '~/composables/useTextHighlighter'
+import { useAvatarLessonsSvc, type AvatarLessonState } from '~/services/avatarLessons'
 
 definePageMeta({ layout: 'default' })
 
@@ -85,6 +87,14 @@ const lectureId = computed(() => Number(route.params.lectureId))
 const loading = ref(true)
 const post = ref<LecturePost | null>(null)
 
+// Занятие с аватаром: его сбой не должен ломать страницу самой лекции.
+const avatarSvc = useAvatarLessonsSvc()
+const avatar = ref<AvatarLessonState | null>(null)
+const reloadAvatar = async () => {
+  try { avatar.value = await avatarSvc.forLecture(lectureId.value) }
+  catch { avatar.value = null }
+}
+
 const load = async () => {
   loading.value = true
   try {
@@ -100,6 +110,7 @@ const load = async () => {
 }
 onMounted(() => {
   load()
+  reloadAvatar()
   // Пометки лекции — с сервера: сделанные в приложении должны быть здесь.
   highlights.load({ lectureId: lectureId.value })
 })
@@ -107,15 +118,18 @@ onMounted(() => {
 const files = computed(() => post.value ? extractFilesFromText(getFullBody(post.value)) : [])
 const description = computed(() => post.value ? renderBody(stripFilesFromText(getFullBody(post.value))) : '')
 
-provideLectureData({ post, files, loading, classId })
+provideLectureData({ post, files, loading, classId, avatar, reloadAvatar })
 
 const hasActiveFile = computed(() => route.params.fileIndex != null)
+// Справа открывается либо файл материала, либо занятие с аватаром (и его редактор).
+const hasAvatarPane = computed(() => /-avatar(-edit)?$/.test(String(route.name || '')))
+const hasActivePane = computed(() => hasActiveFile.value || hasAvatarPane.value)
 const activeIndex = computed(() => hasActiveFile.value ? Number(route.params.fileIndex) : null)
 
 // Сворачивать колонку имеет смысл, только когда открыт файл — иначе описание
 // лекции и список материалов просто исчезли бы с пустого экрана.
 const { collapsed, toggle: toggleCollapse } = useSidePanelCollapse()
-const canCollapse = computed(() => !isMobile.value && hasActiveFile.value)
+const canCollapse = computed(() => !isMobile.value && hasActivePane.value)
 const isCollapsed = computed(() => canCollapse.value && collapsed.value)
 
 const highlights = useHighlights()
@@ -152,6 +166,7 @@ const goHighlight = (h: Highlight, withNote = false) => {
 }
 
 const openFile = (index: number) => router.push(`/classes/${classId.value}/lecture/${lectureId.value}/file/${index}`)
+const openAvatar = (where: 'avatar' | 'avatar-edit') => router.push(`/classes/${classId.value}/lecture/${lectureId.value}/${where}`)
 const goBack = () => router.push(`/classes/${classId.value}?tab=lectures`)
 
 const fmtDate = (d: string) => { if (!d) return ''; try { return parseUtc(d).toLocaleDateString(lang.value === 'ru' ? 'ru-RU' : 'en-US', { day: 'numeric', month: 'short', year: 'numeric' }) } catch { return d } }
