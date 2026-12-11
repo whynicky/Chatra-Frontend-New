@@ -1,5 +1,5 @@
 <template>
-  <div class="acr">
+  <div ref="rootEl" class="acr" :class="{ 'acr-fs': fullscreen }">
     <header class="acr-head">
       <div class="acr-head-text">
         <h2 class="acr-title">{{ lesson.title || t('avatar.card_title') }}</h2>
@@ -10,13 +10,19 @@
           </span>
         </div>
       </div>
-      <div class="acr-pill" :data-status="view.status" role="status"><span class="acr-dot" />{{ statusLabel }}</div>
+      <div class="acr-head-actions">
+        <div class="acr-pill" :data-status="view.status" role="status"><span class="acr-dot" />{{ statusLabel }}</div>
+        <button type="button" class="acr-fs-btn" :aria-pressed="fullscreen" :title="fsLabel" :aria-label="fsLabel" @click="toggleFullscreen">
+          <svg v-if="!fullscreen" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 00-2 2v3M21 8V5a2 2 0 00-2-2h-3M3 16v3a2 2 0 002 2h3M16 21h3a2 2 0 002-2v-3"/></svg>
+          <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v3a2 2 0 01-2 2H3M21 8h-3a2 2 0 01-2-2V3M3 16h3a2 2 0 012 2v3M16 21v-3a2 2 0 012-2h3"/></svg>
+        </button>
+      </div>
     </header>
 
     <div class="acr-grid">
       <!-- Аватар -->
       <aside class="acr-avatar" :aria-label="t('avatar.teacher_label')">
-        <div class="acr-media">
+        <div class="acr-media" @dblclick="toggleFullscreen">
           <video ref="videoEl" autoplay playsinline muted @playing="videoReady = true" />
           <audio ref="audioEl" autoplay />
           <div v-if="!active || !videoReady" class="acr-placeholder">
@@ -114,6 +120,8 @@ const deviceId = ref('')
 const videoEl = ref<HTMLVideoElement | null>(null)
 const audioEl = ref<HTMLAudioElement | null>(null)
 const micCheck = ref<{ stop: () => void } | null>(null)
+const rootEl = ref<HTMLElement | null>(null)
+const fullscreen = ref(false)
 let controller: LessonController | null = null
 let micDevice = ''
 
@@ -123,6 +131,27 @@ const active = computed(() => !['idle', 'completed', 'error'].includes(view.valu
 const statusLabel = computed(() => t(`avatar.status.${view.value.status}`))
 const micLabel = computed(() => t(`avatar.mic.${view.value.mic}`))
 const initial = computed(() => (props.lesson.avatar_name || 'A').trim().charAt(0).toUpperCase())
+
+const fsLabel = computed(() => t(fullscreen.value ? 'avatar.exit_fullscreen' : 'avatar.fullscreen'))
+
+// Нативный полный экран, а если браузер его не умеет (iPhone Safari) — накладка на всё окно.
+const toggleFullscreen = async () => {
+  const el = rootEl.value
+  if (!el) return
+  if (fullscreen.value) {
+    fullscreen.value = false
+    if (document.fullscreenElement) await document.exitFullscreen().catch(() => {})
+    return
+  }
+  fullscreen.value = true
+  if (el.requestFullscreen) await el.requestFullscreen().catch(() => {})
+}
+const onFullscreenChange = () => {
+  if (!document.fullscreenElement) fullscreen.value = false
+}
+const onKey = (e: KeyboardEvent) => {
+  if (e.key === 'Escape' && fullscreen.value) toggleFullscreen()
+}
 
 const selectDevice = (id: string) => { micDevice = id; deviceId.value = id }
 
@@ -155,12 +184,17 @@ onMounted(() => {
     saveQuestion,
   )
   window.addEventListener('pagehide', stopLesson)
+  document.addEventListener('fullscreenchange', onFullscreenChange)
+  window.addEventListener('keydown', onKey)
 })
 
 const stopLesson = () => controller?.stop()
 
 onBeforeUnmount(() => {
   window.removeEventListener('pagehide', stopLesson)
+  document.removeEventListener('fullscreenchange', onFullscreenChange)
+  window.removeEventListener('keydown', onKey)
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
   controller?.stop()
   controller = null
 })
@@ -177,6 +211,11 @@ onBeforeUnmount(() => {
 .acr-bars i { width: 22px; height: 4px; border-radius: 4px; background: var(--surface3); transition: background .3s ease; }
 .acr-bars i.on { background: var(--teal); }
 
+.acr-head-actions { flex-shrink: 0; display: flex; align-items: center; gap: 10px; }
+.acr-fs-btn { width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; border: 1px solid var(--border); background: var(--surface2); color: var(--text2); cursor: pointer; transition: background .15s, transform .1s; }
+.acr-fs-btn:hover { background: var(--surface3); color: var(--text1); }
+.acr-fs-btn:active { transform: scale(.94); }
+.acr-fs-btn:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 .acr-pill { flex-shrink: 0; display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 650; background: var(--surface2); color: var(--text3); border: 1px solid var(--border); }
 .acr-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: .8; }
 .acr-pill[data-status='lecturing'], .acr-pill[data-status='answering'] { background: var(--teal-l); color: var(--teal-d); border-color: var(--teal-m); }
@@ -225,7 +264,22 @@ html.dark .acr-mic[data-mic='ready'] { color: var(--yellow); }
 .acr-note[data-error='true'] { color: var(--red); background: var(--red-l); }
 .acr-foot { font-size: 12px; line-height: 1.45; color: var(--text4); }
 
+/* Полный экран: аватар и слайд занимают всё место, управление остаётся снизу. */
+.acr-fs { position: fixed; inset: 0; z-index: 2000; height: 100dvh; padding: 18px 28px 20px; gap: 14px; background: var(--surface); }
+.acr-fs .acr-grid { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+.acr-fs .acr-avatar { display: flex; flex-direction: column; min-height: 0; }
+.acr-fs .acr-media { flex: 1; min-height: 0; aspect-ratio: auto; }
+.acr-fs .acr-slide { overflow-y: auto; }
+.acr-fs .acr-slide-body { justify-content: center; padding: 36px 44px; }
+.acr-fs .acr-slide-title { font-size: clamp(28px, 3.4vw, 46px); }
+.acr-fs .acr-points li { font-size: clamp(16px, 1.7vw, 24px); }
+.acr-fs .acr-caption { font-size: clamp(14px, 1.4vw, 20px); }
+.acr-fs .acr-controls { flex-shrink: 0; }
+.acr-fs .acr-foot { display: none; }
+
 @media (max-width: 768px) {
+  .acr-fs { padding: 12px 12px 14px; }
+  .acr-fs .acr-grid { grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
   .acr { padding: 14px 14px 24px; }
   .acr-slide-body { padding: 20px; }
   .acr-slide-title { font-size: 22px; }

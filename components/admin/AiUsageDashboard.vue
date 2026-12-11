@@ -481,13 +481,14 @@ const pctText = (v: number) => (v > 0 && v < 1 ? '<1%' : v.toFixed(0) + '%')
 // ── Цвета и иконки видов расхода ─────────────────────────────────────────────
 // Цвет закреплён за функцией продукта, а не за местом в рейтинге: «обложки»
 // оранжевые и в карточке, и в кольце, и на графике, и в журнале.
-const GROUPS = ['chat', 'grade', 'cover', 'title', 'other']
+const GROUPS = ['chat', 'grade', 'cover', 'title', 'avatar', 'other']
 const groupColor = (g: string) => `var(--s-${GROUPS.includes(g) ? g : 'other'})`
 const KIND_ICONS: Record<string, string[]> = {
   chat: ['M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z'],
   grade: ['M9 11l3 3L22 4', 'M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11'],
   cover: ['M3 3h18v18H3z', 'M3 15l5-5 4 4 3-3 6 6'],
   title: ['M4 7V5h16v2', 'M9 20h6', 'M12 5v15'],
+  avatar: ['M12 12a4 4 0 100-8 4 4 0 000 8z', 'M4 21v-1a6 6 0 016-6h4a6 6 0 016 6v1'],
   other: ['M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z'],
 }
 const kindIcon = (g: string) => KIND_ICONS[g] || KIND_ICONS.other
@@ -817,6 +818,7 @@ onMounted(() => { load(); loadLogs(1) })
   --s-grade: #AF52DE;
   --s-cover: #FF9500;
   --s-title: #FF2D55;
+  --s-avatar: #5E5CE6;
   --s-other: #8E8E93;
   --ease: cubic-bezier(.22, 1, .36, 1);
   display: flex;
@@ -828,6 +830,7 @@ html.dark .dash {
   --s-grade: #9d41ca;
   --s-cover: #d17a05;
   --s-title: #d31e43;
+  --s-avatar: #5856d6;
   --s-other: #8E8E93;
 }
 
@@ -915,6 +918,7 @@ html.dark .seg-ind{box-shadow:0 1px 4px rgba(0,0,0,.35)}
 .k-grade{--kc:var(--s-grade);--kc-soft:rgba(175,82,222,.14);--kc-line:rgba(175,82,222,.45)}
 .k-cover{--kc:var(--s-cover);--kc-soft:rgba(255,149,0,.16);--kc-line:rgba(255,149,0,.5)}
 .k-title{--kc:var(--s-title);--kc-soft:rgba(255,45,85,.13);--kc-line:rgba(255,45,85,.45)}
+.k-avatar{--kc:var(--s-avatar);--kc-soft:rgba(94,92,230,.14);--kc-line:rgba(94,92,230,.45)}
 .k-other{--kc:var(--s-other);--kc-soft:rgba(142,142,147,.16);--kc-line:rgba(142,142,147,.5)}
 html.dark .k-chat{--kc-soft:rgba(27,164,185,.2);--kc-line:rgba(27,164,185,.5)}
 html.dark .k-grade{--kc-soft:rgba(157,65,202,.22);--kc-line:rgba(157,65,202,.5)}

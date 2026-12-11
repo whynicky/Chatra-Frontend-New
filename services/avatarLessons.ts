@@ -88,6 +88,9 @@ export const useAvatarLessonsSvc = () => {
           throw new Error(avatarErrorMessage(e, 'Не удалось получить токен Gemini.'), { cause: e })
         }
       },
+      report: (usage) => {
+        api.post(`/avatar-lessons/${lessonId}/usage`, usage).catch(() => {})
+      },
       simli: async (signal) => {
         try {
           const { data } = await api.post(`/avatar-lessons/${lessonId}/simli-token`, null, { signal })

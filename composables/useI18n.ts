@@ -107,6 +107,8 @@ export const translations: Record<string, Record<Lang, string>> = {
   'avatar.pause': { ru: 'Пауза', en: 'Pause', kk: 'Үзіліс' },
   'avatar.continue': { ru: 'Продолжить', en: 'Continue', kk: 'Жалғастыру' },
   'avatar.end': { ru: 'Завершить', en: 'End', kk: 'Аяқтау' },
+  'avatar.fullscreen': { ru: 'На весь экран', en: 'Full screen', kk: 'Толық экран' },
+  'avatar.exit_fullscreen': { ru: 'Выйти из полного экрана', en: 'Exit full screen', kk: 'Толық экраннан шығу' },
   'avatar.question_text': { ru: 'Вопрос текстом', en: 'Type a question', kk: 'Сұрақты жазып қою' },
   'avatar.send': { ru: 'Отправить', en: 'Send', kk: 'Жіберу' },
   'avatar.questions_hint': { ru: 'Вопросы к аватару видит преподаватель — без вашего имени. Так он улучшает лекцию.', en: 'Your teacher sees questions to the avatar — without your name — to improve the lecture.', kk: 'Аватарға қойылған сұрақтарды оқытушы көреді — атыңызсыз. Бұл дәрісті жақсартуға көмектеседі.' },

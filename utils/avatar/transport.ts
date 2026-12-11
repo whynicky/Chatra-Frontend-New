@@ -26,6 +26,12 @@ export interface ConnectionEvents {
   failure(message: string): void;
 }
 
+interface GeminiUsage {
+  promptTokenCount?: number;
+  responseTokenCount?: number;
+  totalTokenCount?: number;
+}
+
 export class ConnectionError extends Error {}
 
 function geminiCloseMessage(code: number, reason: string) {
@@ -71,6 +77,7 @@ export class BrowserLessonConnection implements LessonConnection {
   private ws?: WebSocket;
   private audioOut = new GeminiAudioToSimli();
   private micEnabled = false;
+  private usage = { prompt: 0, total: 0 };
 
   constructor(
     private video: HTMLVideoElement,
@@ -209,7 +216,7 @@ export class BrowserLessonConnection implements LessonConnection {
       };
       ws.onmessage = (event) => {
         if (signal.aborted) return;
-        let message: { setupComplete?: unknown; goAway?: unknown; serverContent?: LiveContent };
+        let message: { setupComplete?: unknown; goAway?: unknown; serverContent?: LiveContent; usageMetadata?: GeminiUsage };
         try {
           message = JSON.parse(typeof event.data === "string" ? event.data : decoder.decode(event.data));
         } catch {
@@ -220,6 +227,7 @@ export class BrowserLessonConnection implements LessonConnection {
           this.events.failure("Gemini завершает соединение по лимиту сеанса. Начните занятие снова.");
           return;
         }
+        if (message.usageMetadata) this.trackUsage(message.usageMetadata);
         if (message.setupComplete) {
           ready = true;
           resolve();
@@ -228,6 +236,23 @@ export class BrowserLessonConnection implements LessonConnection {
       };
     });
     await withDeadline(setup, signal, 10_000, "Gemini не подключился вовремя. Проверьте сеть и повторите.");
+  }
+
+  // Gemini присылает usageMetadata после каждого хода нарастающим итогом.
+  // Отправляем в статистику только прирост сразу, а не при закрытии: вкладку
+  // могут закрыть посреди занятия, и тогда отчёт при выходе бы не дошёл.
+  private trackUsage(meta: GeminiUsage) {
+    const total = Number(meta.totalTokenCount) || 0;
+    const prompt = Number(meta.promptTokenCount) || 0;
+    const dTotal = total - this.usage.total;
+    if (dTotal <= 0) return;
+    const dPrompt = Math.min(Math.max(prompt - this.usage.prompt, 0), dTotal);
+    this.usage = { total, prompt };
+    try {
+      this.tokens.report?.({ prompt_tokens: dPrompt, completion_tokens: dTotal - dPrompt });
+    } catch {
+      // статистика не должна ломать занятие
+    }
   }
 
   private send(input: LiveRealtimeInput) {

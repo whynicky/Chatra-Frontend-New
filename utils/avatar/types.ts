@@ -53,6 +53,8 @@ export interface QuestionRecord {
 export type SessionTokens = {
   gemini(signal: AbortSignal): Promise<{ token: string; model: string }>
   simli(signal: AbortSignal): Promise<{ session_token: string }>
+  /** Необязательный отчёт о расходе токенов Gemini за сеанс (для админской статистики). */
+  report?(usage: { prompt_tokens: number; completion_tokens: number }): void
 }
 
 export const SESSION_MAX_SECONDS = 600
