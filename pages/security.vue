@@ -97,7 +97,7 @@ const doDeleteAccount = async () => {
   deleting.value = false
   if (!err) {
     toast.ok(t('settings.account_deleted'))
-    if (import.meta.client) window.location.href = '/org'
+    if (import.meta.client) window.location.href = '/login'
   } else {
     delErr.value = err === 'wrong_current_password' ? t('settings.wrong_current') : t('settings.delete_err')
   }

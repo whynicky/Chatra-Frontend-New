@@ -4,7 +4,7 @@ export type OrgType = 'university' | 'school'
 
 export const useOrgStore = defineStore('org', {
   state: () => ({
-    orgType: null as OrgType | null,
+    orgType: 'university' as OrgType | null,
   }),
 
   getters: {
@@ -33,7 +33,7 @@ export const useOrgStore = defineStore('org', {
     },
 
     clear() {
-      this.orgType = null
+      this.orgType = 'university'
       if (import.meta.client) {
         localStorage.removeItem('org_type')
         applyOrgTheme('university')
@@ -43,7 +43,7 @@ export const useOrgStore = defineStore('org', {
     init() {
       if (!import.meta.client) return
       const saved = localStorage.getItem('org_type') as OrgType | null
-      if (saved === 'school' || saved === 'university') {
+      if (saved === 'university') {
         this.orgType = saved
         applyOrgTheme(saved)
       }

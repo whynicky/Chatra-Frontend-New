@@ -145,7 +145,7 @@ export const useAuth = () => {
     await svc.logoutServer()
     auth.logout()
     if (import.meta.client) {
-      window.location.href = '/org'
+      window.location.href = '/login'
     }
   }
 

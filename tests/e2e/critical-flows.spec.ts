@@ -146,7 +146,7 @@ test('role navigation, calendar, language, dialog keyboard behavior, and logout'
   // secondary controls intentionally collapse into the mobile tab bar.
   await page.goto('/settings')
   await page.getByRole('main').getByRole('button', { name: 'Logout' }).click()
-  await expect(page).toHaveURL(/\/org$/)
+  await expect(page).toHaveURL(/\/login$/)
 })
 
 test('sidebar shows saved subjects above the nearest outstanding deadline', async ({ page }) => {

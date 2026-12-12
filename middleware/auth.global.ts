@@ -28,7 +28,7 @@ export default defineNuxtRouteMiddleware((to) => {
   const pub = ['/login', '/register', '/org', '/verify-email', '/forgot-password', '/landing']
   const isPublic = pub.includes(to.path)
 
-  if (to.path === '/org') return
+  if (to.path === '/org') return navigateTo('/login', { replace: true })
 
   if (!org.isSelected && !isPublic) {
     return navigateTo('/org', { replace: true })

@@ -17,7 +17,7 @@
               <button v-for="item in languages" :key="item.code" type="button" :class="{ active: lang === item.code }" @click="chooseLanguage(item.code)"><span>{{ item.short }}</span>{{ item.label }}<b v-if="lang === item.code">✓</b></button>
             </div>
           </details>
-          <NuxtLink class="sign-in" to="/login">{{ tx('signIn') }}</NuxtLink><NuxtLink class="button button-small" to="/org">{{ tx('start') }}</NuxtLink>
+          <NuxtLink class="sign-in" to="/login">{{ tx('signIn') }}</NuxtLink><NuxtLink class="button button-small" to="/register">{{ tx('start') }}</NuxtLink>
         </div>
       </div>
     </header>
@@ -30,7 +30,7 @@
             <h1 id="hero-title">{{ tx('heroTitle') }}</h1>
             <p class="hero-text">{{ tx('heroText') }}</p>
             <div class="hero-actions">
-              <NuxtLink class="button button-large button-light" to="/org">{{ tx('tryChatra') }}</NuxtLink>
+              <NuxtLink class="button button-large button-light" to="/register">{{ tx('tryChatra') }}</NuxtLink>
               <a class="hero-preview-link" href="#course-preview">{{ tx('viewCatalog') }} <span aria-hidden="true">↓</span></a>
             </div>
           </div>
@@ -186,7 +186,7 @@
           <span class="closing-mark" aria-hidden="true"/>
           <h2 id="closing-title">{{ tx('closingTitle') }}</h2>
           <p>{{ tx('closingText') }}</p>
-          <NuxtLink class="button button-large button-light" to="/org">{{ tx('tryChatra') }}</NuxtLink>
+          <NuxtLink class="button button-large button-light" to="/register">{{ tx('tryChatra') }}</NuxtLink>
         </div>
       </section>
 

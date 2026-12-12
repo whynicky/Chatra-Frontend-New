@@ -3,16 +3,6 @@
     <h1 class="auth-title">{{ t('register.title') }}</h1>
     <p class="auth-sub">{{ description }}</p>
 
-    <div class="org-badge-row">
-      <button :class="['org-pill', { school: org.isSchool }]" :title="lang === 'ru' ? 'Сменить организацию' : lang === 'kk' ? 'Ұйымды ауыстыру' : 'Change organization'" type="button" @click="switchOrg">
-        <span class="org-pill-icon">
-          <svg v-if="org.isSchool" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 014 4v14a3 3 0 00-3-3H2z"/><path d="M22 3h-6a4 4 0 00-4 4v14a3 3 0 013-3h7z"/></svg>
-          <span v-else class="uni-glyph-sm"></span>
-        </span>
-        <span class="org-pill-label">{{ org.isSchool ? (lang==='ru'?'Школа':lang==='kk'?'Мектеп':'School') : (lang==='ru'?'Университет':lang==='kk'?'Университет':'University') }}</span>
-        <svg class="org-pill-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>
-      </button>
-    </div>
 
     <form @submit.prevent="sub" class="auth-form">
       <div class="frow">
@@ -74,7 +64,6 @@ const description = computed(() => ({
   kk: 'Электрондық поштаңызға растау кодын жібереміз.',
 })[lang.value])
 
-const switchOrg = () => { org.clear(); if (import.meta.client) window.location.href = '/org' }
 
 const nick = ref(''); const fullname = ref(''); const email = ref(''); const pw = ref(''); const show = ref(false)
 const role = ref('student'); const loading = ref(false)
