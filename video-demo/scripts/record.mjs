@@ -20,7 +20,6 @@ const STUDENT_2 = 'timur.akhmetov@chatra-demo.net';
 
 fs.mkdirSync(CACHE, { recursive: true });
 fs.mkdirSync(CAPTURES, { recursive: true });
-const statePath = (name) => path.join(CACHE, name + '.json');
 const videoPath = (name) => path.join(CAPTURES, name + '.webm');
 const browser = await chromium.launch({ headless: true });
 const problems = [];
@@ -54,7 +53,6 @@ async function installCursor(page) {
   });
 }
 
-function ease(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
 
 async function glide(page, x, y, duration = 300) {
   const from = await page.evaluate(() => {
@@ -176,35 +174,6 @@ async function openClass(page, classId) {
 async function openAssignmentTab(page) {
   await tap(page, page.locator('.tab-btn').filter({ hasText: 'Задания' }));
   await page.locator('.tab-action-bar').waitFor({ state: 'visible', timeout: 10000 }).catch(() => {});
-}
-
-async function getCourseIdAndCode(page) {
-  const chip = page.locator('.card-code-chip').last();
-  await chip.waitFor({ state: 'visible', timeout: 20000 });
-  const codeText = (await chip.innerText()).replace(/\s+/g, '').trim();
-  const courseCard = chip.locator('xpath=ancestor::div[contains(@class,"class-card")]');
-  const href = await courseCard.getAttribute('data-class-id');
-  let classId = href ? Number(href) : null;
-  if (!classId) {
-    const links = page.locator('.class-card');
-    const count = await links.count();
-    for (let i = count - 1; i >= 0; i--) {
-      const cls = links.nth(i);
-      if ((await cls.innerText()).includes(CLASS_NAME)) {
-        const match = (await cls.getAttribute('onclick') || '').match(/(\d+)/);
-        if (match) classId = Number(match[1]);
-        break;
-      }
-    }
-  }
-  if (!classId) {
-    const response = await page.request.get(API + '/api/classes/');
-    const rows = await response.json();
-    const row = rows.find((x) => x.name === CLASS_NAME);
-    if (row) classId = row.id;
-  }
-  if (!classId || !codeText) throw new Error('Не удалось прочитать код или id предмета из интерфейса');
-  return { classId, inviteCode: codeText };
 }
 
 async function attachSeed(classId) {
