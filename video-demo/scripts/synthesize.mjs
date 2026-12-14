@@ -44,7 +44,7 @@ function makeSsml(text, voice) {
   return '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="ru-RU"><voice name="' + voice + '"><prosody rate="-3%">' + content + '</prosody></voice></speak>';
 }
 
-async function synthesize(ssml, voice) {
+async function synthesize(ssml) {
   const response = await fetch('https://' + region + '.tts.speech.microsoft.com/cognitiveservices/v1', {
     method: 'POST',
     headers: {
@@ -80,7 +80,7 @@ for (const [sceneIndex, scene] of narration.scenes.entries()) {
   if (!fs.existsSync(cacheFile)) {
     let audio;
     try {
-      audio = await synthesize(ssml, voice);
+      audio = await synthesize(ssml);
     } catch (e) {
       if (e.status !== 400 && e.status !== 404) throw e;
       voice = narration.backupVoice;
@@ -88,7 +88,7 @@ for (const [sceneIndex, scene] of narration.scenes.entries()) {
       hash = crypto.createHash('sha256').update(scene.text + '\n' + ssml + '\n' + region).digest('hex').slice(0, 20);
       cacheFile = path.join(CACHE, hash + '.mp3');
       if (fs.existsSync(cacheFile)) audio = fs.readFileSync(cacheFile);
-      else audio = await synthesize(ssml, voice);
+      else audio = await synthesize(ssml);
       console.log('Сцена ' + scene.id + ': использован запасной голос ' + voice + '.');
     }
     fs.writeFileSync(cacheFile, audio);
