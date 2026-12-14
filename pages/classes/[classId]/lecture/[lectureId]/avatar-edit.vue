@@ -7,6 +7,7 @@
       :existing="avatar.lesson"
       :lecture-title="lectureTitle"
       @saved="onSaved"
+      @refresh="reloadAvatar"
       @deleted="onDeleted"
       @close="close"
     />

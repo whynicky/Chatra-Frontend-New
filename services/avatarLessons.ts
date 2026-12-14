@@ -3,6 +3,8 @@ import type { LessonSlide, SessionTokens } from '~/utils/avatar/types'
 
 export type AvatarLanguage = 'ru' | 'en' | 'kk'
 
+export type RenderStatus = 'none' | 'pending' | 'rendering' | 'ready' | 'failed'
+
 export interface AvatarLesson {
   id: number
   lecture_id: number
@@ -12,6 +14,10 @@ export interface AvatarLesson {
   language: AvatarLanguage
   slides: LessonSlide[]
   is_published: boolean
+  render_status: RenderStatus
+  render_error: string
+  /** Ссылки на записанное видео по слайдам (null — слайд ещё не записан). */
+  videos: (string | null)[]
   created_at: string
   updated_at: string
 }
@@ -70,6 +76,24 @@ export const useAvatarLessonsSvc = () => {
     generate: async (lectureId: number, language: AvatarLanguage, slidesCount: number): Promise<{ title: string; slides: LessonSlide[] }> => {
       const { data } = await api.post(`/avatar-lessons/by-lecture/${lectureId}/generate`,
         { language, slides_count: slidesCount }, { timeout: 90_000 })
+      return data
+    },
+
+    /** Лекция из файлов: презентация (pptx/pdf) и/или текст (docx/txt/md). Видео запишется в фоне. */
+    importFiles: async (lectureId: number, files: { presentation?: File | null; script?: File | null; language?: AvatarLanguage; avatarName?: string }): Promise<AvatarLesson> => {
+      const form = new FormData()
+      if (files.presentation) form.append('presentation', files.presentation)
+      if (files.script) form.append('script', files.script)
+      form.append('language', files.language ?? 'ru')
+      if (files.avatarName) form.append('avatar_name', files.avatarName)
+      form.append('publish', 'true')
+      const { data } = await api.post(`/avatar-lessons/by-lecture/${lectureId}/import`, form, { timeout: 180_000 })
+      return data
+    },
+
+    /** Записать (дозаписать) видео лекции; force — заново целиком. */
+    render: async (lessonId: number, force = false): Promise<AvatarLesson> => {
+      const { data } = await api.post(`/avatar-lessons/${lessonId}/render`, null, { params: { force } })
       return data
     },
 

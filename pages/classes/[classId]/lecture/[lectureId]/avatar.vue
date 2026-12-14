@@ -1,6 +1,18 @@
 <template>
   <div class="av-wrap">
     <div v-if="loading || !avatar" class="av-center"><div class="spin-ring"></div></div>
+    <AvatarRecordedPlayer
+      v-else-if="avatar.lesson && avatar.lesson.render_status === 'ready'"
+      :key="avatar.lesson.id + ':' + avatar.lesson.updated_at"
+      :lesson="avatar.lesson"
+      :preview-mode="avatar.can_edit"
+    />
+    <div v-else-if="avatar.lesson && ['pending', 'rendering', 'failed'].includes(avatar.lesson.render_status)" class="av-center av-empty">
+      <div v-if="avatar.lesson.render_status !== 'failed'" class="spin-ring"></div>
+      <p>{{ avatar.lesson.render_status === 'failed' ? (avatar.lesson.render_error || t('avatar.render.failed')) : t('avatar.player.preparing') }}</p>
+      <p v-if="avatar.lesson">{{ avatar.lesson.videos.filter(Boolean).length }} / {{ avatar.lesson.slides.length }} {{ t('avatar.render.progress') }}</p>
+      <button class="btn btn-white" @click="close">{{ t('avatar.back_to_lecture') }}</button>
+    </div>
     <AvatarClassroom
       v-else-if="avatar.lesson"
       :key="avatar.lesson.id + ':' + avatar.lesson.updated_at"
@@ -15,7 +27,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from '#app'
 import { useI18n } from '~/composables/useI18n'
 import { useLectureData } from '~/composables/useLectureData'
@@ -25,8 +37,16 @@ definePageMeta({ layout: 'default' })
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
-const { avatar, loading, classId } = useLectureData()
+const { avatar, loading, classId, reloadAvatar } = useLectureData()
 const lectureId = computed(() => Number(route.params.lectureId))
+// Пока видео записывается, раз в несколько секунд проверяем статус.
+let timer: ReturnType<typeof setInterval> | undefined
+const stopPoll = () => { if (timer) { clearInterval(timer); timer = undefined } }
+watch(() => avatar.value?.lesson?.render_status, (st) => {
+  stopPoll()
+  if (st === 'pending' || st === 'rendering') timer = setInterval(() => { reloadAvatar() }, 5000)
+}, { immediate: true })
+onBeforeUnmount(stopPoll)
 const close = () => router.push(`/classes/${classId.value}/lecture/${lectureId.value}`)
 </script>
 

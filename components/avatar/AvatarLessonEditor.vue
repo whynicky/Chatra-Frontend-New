@@ -56,6 +56,19 @@
           </button>
         </section>
 
+        <section v-if="existing" class="ale-render" :data-status="renderStatus">
+          <div class="ale-gen-text">
+            <strong>{{ t('avatar.render.title') }}</strong>
+            <small v-if="renderStatus === 'failed'">{{ t('avatar.render.failed') }}: {{ existing.render_error }}</small>
+            <small v-else-if="dirty && renderStatus === 'ready'">{{ t('avatar.render.saved_hint') }}</small>
+            <small v-else>{{ t(`avatar.render.${renderStatus}`) }}</small>
+            <small v-if="renderStatus === 'rendering'">{{ recorded }} / {{ existing.slides.length }} {{ t('avatar.render.progress') }}</small>
+          </div>
+          <button class="btn btn-white" :disabled="busyRender || ['pending', 'rendering'].includes(renderStatus) || dirty" @click="record(renderStatus === 'ready')">
+            {{ renderStatus === 'ready' ? t('avatar.render.redo') : t('avatar.render.retry') }}
+          </button>
+        </section>
+
         <h3 class="ale-section">{{ t('avatar.editor.slides') }} <em>{{ slides.length }}</em></h3>
 
         <TransitionGroup name="ale-list" tag="div" class="ale-slides">
@@ -75,6 +88,7 @@
                 </button>
               </div>
             </header>
+            <img v-if="s.image" :src="s.image" class="ale-thumb" alt="" />
             <label class="ale-field">
               <span>{{ t('avatar.editor.slide_points') }}</span>
               <textarea v-model="s.pointsText" class="input ale-ta" rows="3" />
@@ -83,6 +97,11 @@
               <span>{{ t('avatar.editor.slide_notes') }}</span>
               <textarea v-model="s.notes" class="input ale-ta" rows="6" maxlength="4000" />
               <small>{{ t('avatar.editor.slide_notes_hint') }}</small>
+            </label>
+            <label class="ale-field">
+              <span>{{ t('avatar.editor.slide_narration') }}</span>
+              <textarea v-model="s.narration" class="input ale-ta" rows="5" maxlength="3500" />
+              <small>{{ t('avatar.editor.slide_narration_hint') }}</small>
             </label>
           </article>
         </TransitionGroup>
@@ -135,12 +154,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from '~/composables/useI18n'
 import { useToast } from '~/composables/useToast'
 import { avatarErrorMessage, useAvatarLessonsSvc, type AvatarLanguage, type AvatarLesson } from '~/services/avatarLessons'
 
-interface EditSlide { key: number; title: string; pointsText: string; notes: string }
+interface EditSlide { key: number; title: string; pointsText: string; notes: string; narration: string; image: string }
 
 const props = defineProps<{
   lectureId: number
@@ -148,16 +167,16 @@ const props = defineProps<{
   /** Подсказка для нового занятия: название лекции. */
   lectureTitle: string
 }>()
-const emit = defineEmits<{ (e: 'saved', lesson: AvatarLesson): void; (e: 'deleted'): void; (e: 'close'): void }>()
+const emit = defineEmits<{ (e: 'refresh'): void; (e: 'saved', lesson: AvatarLesson): void; (e: 'deleted'): void; (e: 'close'): void }>()
 
 const { t } = useI18n()
 const toast = useToast()
 const svc = useAvatarLessonsSvc()
 
 let keySeq = 0
-const blank = (title = ''): EditSlide => ({ key: ++keySeq, title, pointsText: '', notes: '' })
+const blank = (title = ''): EditSlide => ({ key: ++keySeq, title, pointsText: '', notes: '', narration: '', image: '' })
 const fromLesson = (l: AvatarLesson): EditSlide[] =>
-  l.slides.map(s => ({ key: ++keySeq, title: s.title, pointsText: s.points.join('\n'), notes: s.notes }))
+  l.slides.map(s => ({ key: ++keySeq, title: s.title, pointsText: s.points.join('\n'), notes: s.notes, narration: s.narration ?? '', image: s.image ?? '' }))
 
 const tab = ref<'slides' | 'questions'>('slides')
 const title = ref(props.existing?.title ?? props.lectureTitle)
@@ -173,7 +192,7 @@ const generating = ref(false)
 const genCount = ref(6)
 
 const snapshot = () => JSON.stringify([title.value, avatarName.value, language.value, published.value,
-  slides.value.map(s => [s.title, s.pointsText, s.notes])])
+  slides.value.map(s => [s.title, s.pointsText, s.notes, s.narration])])
 const saved = ref(snapshot())
 const dirty = computed(() => snapshot() !== saved.value || !props.existing)
 
@@ -194,7 +213,7 @@ const generate = async () => {
   generating.value = true
   try {
     const draft = await svc.generate(props.lectureId, language.value, genCount.value)
-    slides.value = draft.slides.map(s => ({ key: ++keySeq, title: s.title, pointsText: s.points.join('\n'), notes: s.notes }))
+    slides.value = draft.slides.map(s => ({ key: ++keySeq, title: s.title, pointsText: s.points.join('\n'), notes: s.notes, narration: '', image: '' }))
     if (draft.title && !title.value.trim()) title.value = draft.title
     toast.ok(t('avatar.editor.gen_done'))
   } catch (e) {
@@ -203,6 +222,31 @@ const generate = async () => {
     generating.value = false
   }
 }
+
+// Статус записи видео: пока идёт запись, подтягиваем свежие данные с сервера.
+const renderStatus = computed(() => props.existing?.render_status ?? 'none')
+const recorded = computed(() => (props.existing?.videos ?? []).filter(Boolean).length)
+const busyRender = ref(false)
+const record = async (force: boolean) => {
+  if (!props.existing) return
+  busyRender.value = true
+  try { emit('saved', await svc.render(props.existing.id, force)) }
+  catch (e) { toast.err(avatarErrorMessage(e, t('avatar.render.failed'))) }
+  finally { busyRender.value = false }
+}
+let pollTimer: ReturnType<typeof setInterval> | undefined
+watch(renderStatus, (st) => {
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = undefined }
+  if (st === 'pending' || st === 'rendering') pollTimer = setInterval(() => emit('refresh'), 5000)
+}, { immediate: true })
+onBeforeUnmount(() => { if (pollTimer) clearInterval(pollTimer) })
+// Запись закончилась: подтягиваем тексты озвучки, которые сервер написал сам.
+watch(renderStatus, (st, prev) => {
+  if (st === 'ready' && prev && prev !== 'ready' && !dirty.value && props.existing) {
+    slides.value = fromLesson(props.existing)
+    saved.value = snapshot()
+  }
+})
 
 const requestClose = () => { dirty.value && props.existing ? (confirmClose.value = true) : emit('close') }
 
@@ -219,6 +263,8 @@ const save = async () => {
         title: s.title.trim(),
         points: s.pointsText.split('\n').map(p => p.trim()).filter(Boolean),
         notes: s.notes.trim(),
+        narration: s.narration.trim(),
+        image: s.image,
       })),
     })
     saved.value = snapshot()
@@ -310,4 +356,9 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
 @media (prefers-reduced-motion: reduce) {
   .ale-list-enter-active, .ale-list-leave-active, .ale-list-move { transition: none; }
 }
+.ale-render { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px 16px; border-radius: var(--r-lg); background: var(--bg); border: 1px solid var(--border); }
+.ale-render[data-status='ready'] { border-color: var(--teal-m); }
+.ale-render[data-status='failed'] { border-color: var(--red); }
+.ale-render small { display: block; margin-top: 2px; color: var(--text3); }
+.ale-thumb { width: 100%; max-width: 360px; border-radius: var(--r-md); border: 1px solid var(--border); display: block; }
 </style>

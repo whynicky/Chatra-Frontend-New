@@ -51,6 +51,31 @@
           </div>
         </div>
 
+        <div class="field avatar-field">
+          <label class="field-label">Лекция с аватаром <span class="opt">необязательно</span></label>
+          <p class="avatar-hint">Прикрепите презентацию и текст лекции — аватар один раз запишет видео, и все студенты увидят одну и ту же запись.</p>
+          <div class="avatar-row">
+            <label class="avatar-pick" :class="{ on: presentation }">
+              <input type="file" accept=".pptx,.ppt,.pdf" @change="e => presentation = pickOne(e)" />
+              <strong>Презентация</strong>
+              <span>{{ presentation ? presentation.name : 'PPTX, PPT или PDF' }}</span>
+            </label>
+            <label class="avatar-pick" :class="{ on: script }">
+              <input type="file" accept=".docx,.txt,.md,.markdown" @change="e => script = pickOne(e)" />
+              <strong>Текст лекции</strong>
+              <span>{{ script ? script.name : 'Word, TXT или MD' }}</span>
+            </label>
+          </div>
+          <div v-if="presentation || script" class="avatar-row avatar-opts">
+            <select v-model="avatarLang" class="inp" aria-label="Язык аватара">
+              <option value="ru">Русский</option>
+              <option value="en">English</option>
+              <option value="kk">Қазақша</option>
+            </select>
+            <button class="btn btn-white btn-sm" type="button" @click="presentation = null; script = null">Убрать файлы аватара</button>
+          </div>
+        </div>
+
         <div v-if="uploading" class="upload-progress">
           <div class="upload-bar-wrap">
             <div class="upload-bar" :style="{ transform: `scaleX(${uploadPct / 100})` }"></div>
@@ -75,6 +100,7 @@ import { ref } from 'vue'
 import { useToast } from '~/composables/useToast'
 import { usePostsSvc } from '~/services/posts'
 import { useUploadSvc } from '~/services/uploads'
+import { avatarErrorMessage, useAvatarLessonsSvc, type AvatarLanguage } from '~/services/avatarLessons'
 import { ACCEPT_ATTR, validateFiles } from '~/composables/useFileUploadValidation'
 
 const props = defineProps<{ classId: number }>()
@@ -83,6 +109,17 @@ const emit = defineEmits<{ close: []; created: [p: any] }>()
 const postsSvc = usePostsSvc()
 const uploadSvc = useUploadSvc()
 const toast = useToast()
+const avatarSvc = useAvatarLessonsSvc()
+
+const presentation = ref<File | null>(null)
+const script = ref<File | null>(null)
+const avatarLang = ref<AvatarLanguage>('ru')
+const pickOne = (e: Event) => {
+  const input = e.target as HTMLInputElement
+  const f = input.files?.[0] ?? null
+  input.value = ''
+  return f
+}
 
 const title = ref('')
 const body = ref('')
@@ -146,6 +183,16 @@ const submit = async () => {
       finalBody
     )
     toast.ok('Лекция опубликована')
+    if (presentation.value || script.value) {
+      // Лекция уже создана; если файлы аватара не подошли — её не откатываем,
+      // преподаватель может прикрепить их позже в редакторе аватара.
+      try {
+        await avatarSvc.importFiles(p.id, { presentation: presentation.value, script: script.value, language: avatarLang.value })
+        toast.ok('Аватар записывает лекцию — это займёт несколько минут')
+      } catch (e: any) {
+        toast.err(avatarErrorMessage(e, 'Лекция создана, но не удалось подготовить аватара'))
+      }
+    }
     emit('created', p)
   } catch (e: any) {
     toast.err(e?.response?.data?.detail || 'Ошибка')
@@ -293,4 +340,14 @@ const submit = async () => {
   .modal-head { padding: 12px 13px; }
   .modal-foot { padding: 10px 13px calc(18px + env(safe-area-inset-bottom, 0px)); }
 }
+.opt { text-transform: none; letter-spacing: 0; font-weight: 600; color: var(--text4); margin-left: 6px; }
+.avatar-hint { font-size: 12.5px; line-height: 1.5; color: var(--text3); margin: 0; }
+.avatar-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.avatar-pick { position: relative; display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; border: 1.5px dashed var(--border2); border-radius: var(--r-lg); background: var(--surface); cursor: pointer; min-width: 0; transition: border-color .18s ease-out, background .18s ease-out; }
+.avatar-pick:hover, .avatar-pick.on { border-color: var(--teal); background: rgba(var(--teal-rgb), .05); }
+.avatar-pick input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+.avatar-pick strong { font-size: 13px; color: var(--text1); }
+.avatar-pick span { font-size: 12px; color: var(--text4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.avatar-opts { grid-template-columns: 1fr auto; align-items: center; }
+@media (max-width: 560px) { .avatar-row { grid-template-columns: 1fr; } }
 </style>

@@ -7,6 +7,10 @@ export interface LessonSlide {
   points: string[]
   /** Сценарий/факты для аватара (по строке на факт). Студенту не показываются. */
   notes: string
+  /** Картинка слайда из презентации (необязательно). */
+  image?: string
+  /** Текст, который аватар произносит в записанном видео. */
+  narration?: string
 }
 
 export interface LessonScript {

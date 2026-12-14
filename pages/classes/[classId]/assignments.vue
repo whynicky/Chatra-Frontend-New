@@ -217,6 +217,8 @@ const goBack = () => router.push(`/classes/${classId.value}?tab=assignments`)
 .asg-left.collapsed{width:60px}
 .asg-right{padding:14px;background:linear-gradient(180deg,var(--bg),color-mix(in srgb,var(--bg) 90%,var(--surface) 10%))}
 .asg-right>:deep(.adp.panel){border-radius:26px}
+/* Страница задания на всю колонку: без внешнего зазора вокруг шапки. */
+.asg-right:has(.adp.fullpage){padding:0}
 
 @media (max-width:900px){.asg-left,.asg-left-inner{width:350px}}
 @media (max-width:768px){
