@@ -17,6 +17,14 @@
           <span class="item-label">{{ t('nav.classes') }}</span>
         </NuxtLink>
 
+        <NuxtLink v-if="auth.user?.role === 'student'" to="/tasks" class="sb-item" :class="{active:route.path==='/tasks'}">
+          <div class="item-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
+            <span v-if="overdueCount" class="sb-badge">{{ overdueCount > 9 ? '9+' : overdueCount }}</span>
+          </div>
+          <span class="item-label">{{ t('task.nav') }}</span>
+        </NuxtLink>
+
         <NuxtLink to="/conferences" class="sb-item" :class="{active:route.path==='/conferences'||route.path.startsWith('/conferences/')||/^\/classes\/[^/]+\/conferences/.test(route.path)}">
           <div class="item-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
@@ -98,6 +106,7 @@ watch(() => auth.user?.id, () => {
 }, { immediate: true, flush: 'sync' })
 
 const isCollapsed = ref(false)
+const overdueCount = useState('tasks-overdue', () => 0)
 const isMobile = ref(true)
 const displayName = computed(() => (auth.fullname || auth.nickname || auth.user?.email?.split('@')[0] || 'Профиль').trim())
 const profileInitials = computed(() => displayName.value.split(/\s+/).slice(0, 2).map(part => part[0]?.toUpperCase()).join('') || 'C')
@@ -171,6 +180,8 @@ html.dark .sb{
 .item-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;transition:opacity var(--sb-fade)}
 @media (min-width:769px){.collapsed .item-label{opacity:0}}
 .sb-bottom{padding:8px 7px 12px;border-top:1px solid color-mix(in srgb,var(--border2) 52%,transparent);flex-shrink:0;display:flex;flex-direction:column;gap:3px;background:linear-gradient(180deg,transparent,color-mix(in srgb,var(--surface) 32%,transparent))}
+.item-icon{position:relative}
+.sb-badge{position:absolute;top:-5px;right:-8px;min-width:16px;height:16px;padding:0 4px;border-radius:99px;background:#e5392b;color:#fff;font-size:10px;font-weight:800;display:flex;align-items:center;justify-content:center;box-sizing:border-box;border:2px solid var(--surface)}
 .profile-card{display:flex;align-items:center;gap:10px;margin-bottom:5px;padding:9px;border-radius:15px;color:inherit;text-decoration:none;background:color-mix(in srgb,var(--surface) 82%,transparent);border:1px solid color-mix(in srgb,var(--border2) 58%,transparent);box-shadow:0 1px 2px rgba(0,0,0,.025),0 8px 20px rgba(28,28,30,.04);transition:background .15s,border-color .15s,transform .1s}
 .profile-card:hover{background:var(--surface);border-color:var(--border2)}
 .profile-card:active{transform:scale(.98)}

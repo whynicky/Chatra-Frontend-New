@@ -53,8 +53,9 @@ const clock = computed(() => {
 </script>
 
 <style scoped>
-.lc{position:relative;display:flex;flex-direction:column;gap:6px;padding:22px 24px 20px;border-radius:var(--r-2xl);overflow:hidden;text-decoration:none;transition:transform .2s cubic-bezier(.22,1,.36,1),box-shadow .2s}
-.lc:hover{transform:translateY(-2px)}
+.lc{position:relative;display:flex;flex-direction:column;gap:6px;padding:22px 24px 20px;border-radius:var(--r-2xl);overflow:hidden;text-decoration:none;transition:transform .25s var(--fd-ease),box-shadow .25s}
+.lc:hover{transform:translateY(-3px)}
+.lc:active{transform:scale(.99)}
 .lc:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
 .lc.live{background:linear-gradient(135deg,#0b5463 0%,#063F4A 55%,#04303a 100%);color:#fff;box-shadow:0 22px 44px -22px rgba(6,63,74,.8)}
 .lc.next{background:var(--surface);border:1px solid var(--border);color:var(--text1);box-shadow:var(--sh-sm)}

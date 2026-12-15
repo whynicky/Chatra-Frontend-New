@@ -11,7 +11,7 @@
 
       <div class="cd-grid">
         <main class="cd-main">
-          <section :class="['cd-hero', { live: conf.status === 'live' }]">
+          <section :class="['cd-hero', 'fd-rise', { live: conf.status === 'live' }]" style="--i:1">
             <span class="cd-deco" aria-hidden="true">
               <svg width="230" height="230" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width=".6" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
             </span>
@@ -45,14 +45,10 @@
             </div>
           </section>
 
-          <nav v-if="conf.can_manage" class="cd-tabs" role="tablist">
-            <button role="tab" :aria-selected="tab === 'info'" :class="{ on: tab === 'info' }" @click="tab = 'info'">{{ t('conf.tab_info') }}</button>
-            <button role="tab" :aria-selected="tab === 'people'" :class="{ on: tab === 'people' }" @click="tab = 'people'">
-              {{ t('conf.tab_people') }}<span v-if="report?.students?.length">{{ attendedCount }}</span>
-            </button>
-          </nav>
+          <SegTabs v-if="conf.can_manage" v-model="tab" :items="detailTabs" class="cd-tabs fd-rise" style="--i:2" />
 
-          <section v-if="tab === 'info' || !conf.can_manage" class="cd-card">
+          <Transition name="fd-fade" mode="out-in">
+          <section v-if="tab === 'info' || !conf.can_manage" key="info" class="cd-card fd-rise" style="--i:3">
             <h2>{{ t('conf.about') }}</h2>
             <p class="cd-desc">{{ conf.description || '—' }}</p>
 
@@ -66,7 +62,7 @@
             </template>
           </section>
 
-          <section v-else class="cd-card">
+          <section v-else key="people" class="cd-card">
             <div v-if="report?.summary" class="cd-stats">
               <div><b>{{ report.summary.attended }}<i>/{{ report.summary.invited }}</i></b><span>{{ t('conf.report.attended') }}, {{ report.summary.attendance_percent }}%</span></div>
               <div><b>{{ formatDuration(report.summary.avg_stay_sec) }}</b><span>{{ t('conf.report.avg') }}</span></div>
@@ -87,10 +83,11 @@
               </div>
             </div>
           </section>
+          </Transition>
         </main>
 
         <aside class="cd-rail">
-          <section class="rail-card">
+          <section class="rail-card fd-card fd-rise" style="--i:2">
             <h3>{{ t('conf.facts') }}</h3>
             <dl>
               <div><dt><svg class="fi" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.500 2H20v20H6.500A2.500 2.500 0 014 19.500v-15A2.500 2.500 0 016.500 2z"/></svg>{{ conf.class_id ? t('conf.course') : t('conf.audience') }}</dt><dd>{{ conf.class_id ? conf.class_name : t('conf.aud_staff') }}</dd></div>
@@ -104,7 +101,7 @@
             </dl>
           </section>
 
-          <section class="rail-card">
+          <section class="rail-card fd-card fd-rise" style="--i:3">
             <h3>{{ t('conf.link') }}</h3>
             <div class="cd-link">
               <input :value="link" readonly @focus="($event.target as HTMLInputElement).select()" />
@@ -138,7 +135,7 @@ const conf = ref<ConferenceDetail | null>(null)
 const report = ref<AttendanceReport | null>(null)
 const loading = ref(true)
 const showEdit = ref(false)
-const tab = ref<'info' | 'people'>(route.query.tab === 'people' ? 'people' : 'info')
+const tab = ref<string>(route.query.tab === 'people' ? 'people' : 'info')
 let poll: ReturnType<typeof setInterval> | null = null
 
 const link = computed(() => (import.meta.client ? `${location.origin}/conferences/${id.value}` : ''))
@@ -147,6 +144,10 @@ const durationText = computed(() => {
   const m = conf.value?.duration_minutes ?? 0
   return m < 60 ? `${m} ${t('conf.unit_min')}` : `${Math.floor(m / 60)} ${t('conf.unit_h')}${m % 60 ? ` ${m % 60} ${t('conf.unit_min')}` : ''}`
 })
+const detailTabs = computed(() => [
+  { key: 'info', label: t('conf.tab_info') },
+  { key: 'people', label: t('conf.tab_people'), count: report.value?.students?.length ? attendedCount.value : undefined },
+])
 const attendedCount = computed(() => report.value?.students.filter(s => s.status !== 'absent').length ?? 0)
 const attendeeList = computed(() => (report.value?.students ?? []).filter(s => s.status !== 'absent').map(s => ({ id: s.user_id, name: s.name })))
 const mine = computed(() => report.value?.students.find(s => s.user_id === auth.user?.id) ?? null)
@@ -182,7 +183,7 @@ onUnmounted(() => { if (poll) clearInterval(poll) })
 .cd-grid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:32px;align-items:start}
 .cd-main{min-width:0}
 
-.cd-hero{position:relative;overflow:hidden;padding:30px 32px 28px;background:linear-gradient(125deg,#e2f7fb 0%,#f5fcfd 50%,#fff 100%);border:1px solid rgba(var(--teal-rgb),.2);border-radius:var(--r-2xl);box-shadow:var(--sh-sm)}
+.cd-hero{position:relative;overflow:hidden;padding:30px 32px 28px;background:linear-gradient(125deg,#e2f7fb 0%,#f5fcfd 50%,#fff 100%);border:1px solid rgba(var(--teal-rgb),.2);border-radius:24px;box-shadow:var(--fd-shadow)}
 .cd-deco{position:absolute;right:-30px;top:-20px;color:var(--teal);opacity:.12;transform:rotate(-8deg);pointer-events:none}
 .cd-hero>*{position:relative}
 .cd-hero>.cd-deco{position:absolute}
@@ -205,22 +206,22 @@ onUnmounted(() => { if (poll) clearInterval(poll) })
 .cd-hero.live h1{color:#fff}
 .cd-sub{margin:0;font-size:15px;color:var(--text3)}
 .cd-hero.live .cd-sub{color:rgba(255,255,255,.7)}
-.cd-btn{padding:9px 16px;border-radius:99px;border:1px solid var(--border2);background:var(--surface);color:var(--text1);font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap}
-.cd-btn:hover{background:var(--glass)}
+.cd-btn{height:38px;padding:0 16px;border-radius:99px;border:1px solid var(--border2);background:var(--surface);color:var(--text1);font:inherit;font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap;box-shadow:0 1px 2px rgba(17,24,28,.05);transition:background .18s,transform .18s var(--fd-ease),box-shadow .18s}
+.cd-btn:hover{background:var(--glass);transform:translateY(-1px);box-shadow:0 4px 10px -4px rgba(17,24,28,.16)}
+.cd-btn:active{transform:scale(.97)}
 .cd-btn.danger{color:var(--red);border-color:rgba(220,38,38,.3)}
 .cd-cta{margin-top:26px}
-.cd-join{display:inline-flex;align-items:center;justify-content:center;padding:14px 30px;border-radius:99px;background:var(--teal);color:#fff;font-weight:700;font-size:15px;text-decoration:none;box-shadow:0 10px 22px -8px rgba(var(--teal-rgb),.6);transition:background .15s,transform .15s}
+.cd-join{display:inline-flex;align-items:center;justify-content:center;height:48px;padding:0 30px;border-radius:99px;background:var(--teal);color:#fff;font-weight:700;font-size:15px;text-decoration:none;box-shadow:0 10px 22px -8px rgba(var(--teal-rgb),.6);transition:background .18s,transform .2s var(--fd-ease),box-shadow .2s}
 .cd-hero.live .cd-join{background:#fff;color:#063F4A;box-shadow:none}
 .cd-join:hover{background:var(--teal-h)}
 .cd-hero.live .cd-join:hover{background:#e8f6f8}
+.cd-join:hover{transform:translateY(-2px)}
 .cd-join:active{transform:scale(.98)}
+@media (prefers-reduced-motion:reduce){.cd-btn,.cd-join{transition:none}}
 .cd-wait{margin:0;font-size:14px;color:var(--text3)}
 
-.cd-tabs{display:flex;gap:4px;margin:24px 0 14px;padding:4px;background:var(--glass2);border-radius:99px;width:max-content;max-width:100%}
-.cd-tabs button{display:inline-flex;align-items:center;gap:7px;padding:8px 16px;border:0;border-radius:99px;background:transparent;color:var(--text3);font-size:14px;font-weight:600;cursor:pointer}
-.cd-tabs button span{font-size:12px;opacity:.7}
-.cd-tabs button.on{background:var(--surface);color:var(--text1);box-shadow:var(--sh-xs)}
-.cd-card{margin-top:16px;padding:24px;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-xl);box-shadow:var(--sh-sm)}
+.cd-tabs{margin:24px 0 14px}
+.cd-card{margin-top:16px;padding:26px;background:var(--surface);border:1px solid var(--border);border-radius:var(--fd-card-r);box-shadow:var(--fd-shadow),inset 0 1px 0 rgba(255,255,255,.65)}
 .cd-tabs+.cd-card{margin-top:0}
 .cd-card h2{margin:0 0 10px;font-size:15px;font-weight:700;color:var(--text1)}
 .cd-card h2.gap{margin-top:22px}
@@ -245,7 +246,7 @@ onUnmounted(() => { if (poll) clearInterval(poll) })
 .pill.absent{background:var(--red-l);color:var(--red)}
 
 .cd-rail{display:grid;gap:16px;position:sticky;top:0}
-.rail-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-xl);box-shadow:var(--sh-sm);padding:20px}
+.rail-card{padding:20px}
 .rail-card h3{margin:0 0 14px;font-size:14px;font-weight:700;color:var(--text1)}
 dl{margin:0;display:grid;gap:14px}
 dl div{display:grid;gap:3px}

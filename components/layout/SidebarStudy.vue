@@ -103,12 +103,14 @@ const deadlines = ref<{ id: number; classId: number; title: string; date: Date }
 const now = ref(Date.now())
 const refresh = ref(0)
 let lastLoadedAt = 0
+// Для бейджа в меню «Задания»: сколько работ просрочено и не сдано.
+const overdueCount = useState('tasks-overdue', () => 0)
 
 watch([isStudent, () => classesStore.loaded, subjectIds, submissionRevision, refresh],
   async ([student, loaded, ids], _, onCleanup) => {
     deadlines.value = []
     status.value = 'idle'
-    if (!student || !loaded) return
+    if (!student || !loaded) { overdueCount.value = 0; return }
     if (!ids) {
       status.value = 'ready'
       return
@@ -128,6 +130,8 @@ watch([isStudent, () => classesStore.loaded, subjectIds, submissionRevision, ref
         if (!item.is_active || !activeIds.has(item.class_id) || submittedIds.has(String(item.id)) || !(date.getTime() > fetchedAt)) return []
         return [{ id: item.id, classId: item.class_id, title: item.title, date }]
       }).sort((a, b) => a.date.getTime() - b.date.getTime())
+      overdueCount.value = items.filter(item => item.is_active && activeIds.has(item.class_id) && !submittedIds.has(String(item.id))
+        && item.deadline && parseUtc(item.deadline).getTime() <= fetchedAt).length
       now.value = fetchedAt
       lastLoadedAt = fetchedAt
       status.value = 'ready'

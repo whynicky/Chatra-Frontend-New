@@ -1,62 +1,55 @@
 <template>
   <div class="cl">
-    <header class="cl-head">
-      <span class="deco" aria-hidden="true">
-        <svg width="190" height="190" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width=".7" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
-      </span>
-      <div class="cl-titles">
+    <FeedHeader :title="t('conf.title')" :subtitle="classId ? `${t('conf.subtitle_class')} ${className}` : t('conf.subtitle_all')">
+      <template #back>
         <NuxtLink v-if="classId" :to="`/classes/${classId}`" class="cl-back">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M15 18l-6-6 6-6"/></svg>
           {{ className || t('nav.classes') }}
         </NuxtLink>
-        <h1>{{ t('conf.title') }}</h1>
-        <p>{{ classId ? `${t('conf.subtitle_class')} ${className}` : t('conf.subtitle_all') }}</p>
-      </div>
-      <button v-if="auth.isTeacher" class="cl-create" @click="showModal = true">
+      </template>
+      <template #deco>
+        <svg width="190" height="190" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width=".7" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+      </template>
+      <button v-if="auth.isTeacher" class="fd-cta" @click="showModal = true">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
         {{ t('conf.create') }}
       </button>
-    </header>
+    </FeedHeader>
 
     <div class="cl-layout">
       <main class="cl-main">
-        <div class="cl-bar">
-          <div class="cl-tabs" role="tablist">
-            <button v-for="tb in tabs" :key="tb.key" role="tab" :aria-selected="filters.status === tb.key"
-                    :class="{ on: filters.status === tb.key }" @click="setStatus(tb.key)">
-              <i v-if="tb.key === 'active' && counts.live" class="dot"></i>{{ tb.label }}<span>{{ tb.count }}</span>
-            </button>
-          </div>
-          <input v-model="filters.q" type="search" :placeholder="t('conf.search')" @input="onSearch" />
+        <div class="cl-bar fd-rise" style="--i:1">
+          <SegTabs :model-value="filters.status" :items="tabs" @update:model-value="setStatus($event as Status)" />
+          <input v-model="filters.q" class="fd-search" type="search" :placeholder="t('conf.search')" @input="onSearch" />
         </div>
 
-        <div v-if="loading" class="cl-center"><div class="spin-ring"></div></div>
+        <FeedSkeleton v-if="loading" :groups="2" :rows="2" />
 
-        <div v-else-if="!items.length" class="cl-card">
+        <div v-else-if="!items.length" class="fd-card fd-rise" style="--i:2">
           <ConferenceEmpty
             :title="filtersActive ? t('conf.no_results') : (filters.status === 'ended' ? t('conf.nothing_history') : t('conf.empty_title'))"
             :text="filtersActive ? '' : (auth.isTeacher ? t('conf.empty_teacher') : t('conf.empty_student'))"
           >
-            <button v-if="auth.isTeacher && !filtersActive" class="cl-create" @click="showModal = true">{{ t('conf.create') }}</button>
+            <button v-if="auth.isTeacher && !filtersActive" class="fd-cta" @click="showModal = true">{{ t('conf.create') }}</button>
           </ConferenceEmpty>
         </div>
 
         <template v-else>
-          <section v-if="liveItems.length" class="block">
+          <section v-if="liveItems.length" class="block fd-rise" style="--i:2">
             <h2 class="sec"><i class="dot"></i>{{ t('conf.section_live') }}</h2>
             <div class="live-grid">
               <ConferenceLiveCard v-for="c in liveItems" :key="c.id" :item="c" kind="live" />
             </div>
           </section>
 
-          <section v-else-if="filters.status === 'active'" class="block">
+          <section v-else-if="filters.status === 'active'" class="block fd-rise" style="--i:2">
             <div v-if="nextItem" class="live-grid"><ConferenceLiveCard :item="nextItem" kind="next" /></div>
             <p v-else class="quiet">{{ t('conf.nothing_live') }}</p>
           </section>
 
-          <section v-for="g in groups" :key="g.key" class="day">
+          <section v-for="(g, gi) in groups" :key="g.key" class="day fd-rise" :style="{ '--i': 3 + gi }">
             <h3>{{ g.label }}</h3>
-            <div class="cl-card">
+            <TransitionGroup tag="div" name="fd-list" class="fd-card">
               <NuxtLink v-for="c in g.items" :key="c.id" :to="`/conferences/${c.id}`" class="row">
                 <span class="time">
                   <b>{{ timeOf(c) }}</b>
@@ -74,10 +67,10 @@
                 <span class="end">
                   <ConferenceAvatars :people="c.attendees || []" :total="c.participants" :size="26" />
                   <ConferenceStatus :status="c.status" />
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
+                  <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
                 </span>
               </NuxtLink>
-            </div>
+            </TransitionGroup>
           </section>
 
           <nav v-if="pages > 1" class="cl-pager">
@@ -89,7 +82,7 @@
       </main>
 
       <aside class="cl-rail">
-        <section class="rail-card">
+        <section class="rail-card fd-card fd-rise" style="--i:2">
           <h4>{{ t('conf.summary') }}</h4>
           <button class="stat" @click="setStatus('active')">
             <span class="ico live"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12a7 7 0 0114 0M8.500 12a3.500 3.500 0 017 0"/><circle cx="12" cy="12" r="1.200" fill="currentColor"/></svg></span>
@@ -105,7 +98,7 @@
           </button>
         </section>
 
-        <section v-if="!classId && (classes.length > 1 || auth.isTeacher)" class="rail-card">
+        <section v-if="!classId && (classes.length > 1 || auth.isTeacher)" class="rail-card fd-card fd-rise" style="--i:3">
           <h4>{{ t('conf.subjects') }}</h4>
           <button :class="['subj', { on: !filters.class_id && !filters.audience }]" @click="setClass(0)">
             <span class="sn"><i class="all">∗</i>{{ t('conf.all_courses') }}</span><em>{{ classTotal }}</em>
@@ -160,7 +153,7 @@ const className = computed(() => classes.value.find(c => c.id === props.classId)
 const classTotal = computed(() => classes.value.reduce((n, c) => n + (c.count ?? 0), 0))
 
 const tabs = computed(() => [
-  { key: 'active' as Status, label: t('conf.tab_now'), count: counts.value.live + counts.value.scheduled },
+  { key: 'active' as Status, label: t('conf.tab_now'), count: counts.value.live + counts.value.scheduled, dot: counts.value.live > 0 },
   { key: 'ended' as Status, label: t('conf.tab_history'), count: counts.value.ended },
   { key: '' as Status, label: t('conf.tab_all'), count: counts.value.all },
 ])
@@ -224,69 +217,60 @@ const onSaved = (c: { id: number }) => { showModal.value = false; router.push(`/
 onMounted(() => { load(); poll = setInterval(() => load(true), 15000) })
 onUnmounted(() => { if (poll) clearInterval(poll); if (searchTimer) clearTimeout(searchTimer) })
 </script>
-
 <style scoped>
-.cl{padding:28px clamp(20px,4vw,56px) 64px;width:100%;box-sizing:border-box;overflow-y:auto;height:100%}
-.cl-head{position:relative;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:30px 34px;margin-bottom:28px;border-radius:var(--r-2xl);overflow:hidden;background:linear-gradient(120deg,#dff6fa 0%,#f1fbfd 55%,#fff 100%);border:1px solid rgba(var(--teal-rgb),.18)}
-.deco{position:absolute;right:150px;top:50%;transform:translateY(-50%) rotate(-6deg);color:var(--teal);opacity:.13;pointer-events:none}
-.cl-titles{position:relative}
-.cl-titles h1{margin:2px 0 6px;font-size:34px;font-weight:800;letter-spacing:-.03em;color:var(--text1);line-height:1.1}
-.cl-titles p{margin:0;font-size:15px;color:var(--text3)}
-.cl-back{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--text3);text-decoration:none}
-.cl-create{position:relative;display:inline-flex;align-items:center;gap:8px;padding:13px 22px;border-radius:99px;border:0;background:var(--teal);color:#fff;font-weight:700;font-size:14px;cursor:pointer;white-space:nowrap;box-shadow:0 10px 22px -8px rgba(var(--teal-rgb),.65);transition:transform .15s,background .15s}
-.cl-create:hover{background:var(--teal-h)}
-.cl-create:active{transform:scale(.97)}
+.cl{padding:28px clamp(20px,4vw,56px) 72px;width:100%;box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;height:100%}
+.cl-back{display:inline-flex;align-items:center;gap:4px;margin-bottom:4px;font-size:13px;color:var(--text3);text-decoration:none;transition:color .15s}
+.cl-back:hover{color:var(--text1)}
 .cl-layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:32px;align-items:start}
 .cl-main{min-width:0}
+.cl-bar{display:flex;gap:12px;align-items:center;margin-bottom:8px;flex-wrap:wrap}
+.cl-bar .fd-search{flex:1;min-width:200px}
 
-.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#ff4d3d;animation:dp 1.6s infinite}
-.cl-bar{display:flex;gap:14px;align-items:center;margin-bottom:8px;flex-wrap:wrap}
-.cl-tabs{display:flex;gap:4px;padding:4px;background:var(--glass2);border-radius:99px;overflow-x:auto;max-width:100%}
-.cl-tabs button{display:inline-flex;align-items:center;gap:8px;padding:9px 16px;border:0;border-radius:99px;background:transparent;color:var(--text3);font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap;transition:background .15s,color .15s}
-.cl-tabs button span{font-size:12px;opacity:.7;font-variant-numeric:tabular-nums}
-.cl-tabs button.on{background:var(--surface);color:var(--text1);box-shadow:var(--sh-xs)}
-.cl-bar input{flex:1;min-width:180px;padding:11px 16px;border-radius:99px;border:1px solid var(--border2);background:var(--surface);color:var(--text1);font:inherit;font-size:14px}
-.cl-center{display:flex;justify-content:center;padding:60px 0}
-
-.block{margin-top:22px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#e5392b;animation:dp 1.6s infinite}
+.block{margin-top:24px}
 .sec{display:flex;align-items:center;gap:10px;margin:0 0 14px;font-size:18px;font-weight:800;letter-spacing:-.02em;color:var(--text1)}
 .live-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:16px}
-.quiet{margin:0;padding:20px 22px;border-radius:var(--r-xl);background:var(--glass);border:1px dashed var(--border2);color:var(--text3);font-size:14px}
+.quiet{margin:0;padding:20px 22px;border-radius:var(--fd-card-r);background:var(--glass);border:1px dashed var(--border2);color:var(--text3);font-size:14px}
 
-.day h3{margin:28px 0 10px;font-size:15px;font-weight:700;color:var(--text1)}
-.cl-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-xl);box-shadow:var(--sh-sm);overflow:hidden}
-.row{display:grid;grid-template-columns:76px minmax(0,1fr) auto;gap:18px;align-items:center;padding:16px 20px;border-bottom:1px solid var(--border);text-decoration:none;color:var(--text2);transition:background .12s}
+.day{margin-top:28px}
+.day h3{margin:0 0 12px;font-size:15px;font-weight:700;color:var(--text1)}
+.row{position:relative;display:grid;grid-template-columns:76px minmax(0,1fr) auto;gap:18px;align-items:center;padding:18px 22px;border-bottom:1px solid var(--border);text-decoration:none;color:var(--text2);transition:background .2s var(--fd-ease)}
 .row:last-child{border-bottom:0}
-.row:hover{background:linear-gradient(90deg,rgba(var(--teal-rgb),.06),transparent)}
+.row:hover{background:linear-gradient(90deg,rgba(var(--teal-rgb),.07),transparent 70%)}
+.row:active{background:rgba(var(--teal-rgb),.1)}
 .row:focus-visible{outline:2px solid var(--teal);outline-offset:-2px}
-.time{display:grid;gap:2px;padding-right:18px;border-right:3px solid rgba(var(--teal-rgb),.28)}
+.chev{transition:transform .25s var(--fd-ease),color .2s}
+.row:hover .chev{transform:translateX(3px);color:var(--teal)}
+.time{display:grid;gap:3px;padding-right:18px;border-right:3px solid rgba(var(--teal-rgb),.28);transition:border-color .2s}
+.row:hover .time{border-color:var(--teal)}
 .time b{font-size:18px;font-weight:800;color:var(--text1);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
 .time small{font-size:12px;color:var(--text4)}
 .body{display:grid;gap:3px;min-width:0}
 .body>b{font-size:15px;font-weight:700;color:var(--text1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .body>small{font-size:13px;color:var(--text3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.chips{display:flex;gap:6px;margin-top:5px;flex-wrap:wrap}
-.chip{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:99px;background:var(--glass2);font-size:12px;color:var(--text3)}
+.chips{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 10px;border-radius:99px;background:var(--glass2);font-size:12px;color:var(--text3)}
 .chip i{width:8px;height:8px;border-radius:50%}
 .chip.staff{background:#ede9fe;color:#5b3fc4;font-weight:600}
 .end{display:flex;align-items:center;gap:14px;color:var(--text4)}
 
-.cl-pager{display:flex;justify-content:center;align-items:center;gap:14px;margin-top:20px;font-size:13px;color:var(--text3)}
-.cl-pager button{width:34px;height:34px;border-radius:50%;border:1px solid var(--border2);background:var(--surface);color:var(--text1);cursor:pointer;font-size:16px}
+.cl-pager{display:flex;justify-content:center;align-items:center;gap:14px;margin-top:24px;font-size:13px;color:var(--text3)}
+.cl-pager button{width:36px;height:36px;border-radius:50%;border:1px solid var(--border2);background:var(--surface);color:var(--text1);cursor:pointer;font-size:16px;box-shadow:var(--fd-shadow);transition:transform .15s var(--fd-ease)}
+.cl-pager button:hover:not(:disabled){transform:translateY(-1px)}
 .cl-pager button:disabled{opacity:.4;cursor:default}
 
 .cl-rail{position:sticky;top:0;display:grid;gap:16px}
-.rail-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-xl);box-shadow:var(--sh-sm);padding:18px}
+.rail-card{padding:18px}
 .rail-card h4{margin:0 0 10px;font-size:14px;font-weight:700;color:var(--text1)}
-.stat{display:flex;align-items:center;gap:12px;width:100%;padding:8px 6px;margin:0 -6px;border:0;border-radius:var(--r-md);background:none;cursor:pointer;text-align:left;color:var(--text3);font-size:13px}
+.stat{display:flex;align-items:center;gap:12px;width:100%;padding:8px 8px;margin:0 -8px;border:0;border-radius:var(--r-md);background:none;cursor:pointer;text-align:left;color:var(--text3);font-size:13px;transition:background .18s}
 .stat:hover{background:var(--glass)}
 .ico{width:38px;height:38px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
-.ico.live{background:#fee4e0;color:#e5392b}
+.ico.live{background:var(--glass2);color:#e5392b}
 .ico.soon{background:var(--teal-l);color:var(--teal-d)}
-.ico.done{background:var(--green-l);color:var(--green)}
+.ico.done{background:var(--glass2);color:var(--text2)}
 .txt{display:grid;gap:1px}
 .txt b{font-size:22px;font-weight:800;letter-spacing:-.03em;color:var(--text1);font-variant-numeric:tabular-nums;line-height:1.05}
-.subj{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:8px 10px;margin:0 -2px;border:0;border-radius:var(--r-md);background:none;color:var(--text2);font-size:14px;cursor:pointer;text-align:left}
+.subj{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;height:40px;padding:0 10px;margin:0 -2px;border:0;border-radius:var(--r-md);background:none;color:var(--text2);font-size:14px;cursor:pointer;text-align:left;transition:background .18s,color .18s}
 .sn{display:flex;align-items:center;gap:10px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sn i{width:24px;height:24px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-style:normal;font-weight:700;flex-shrink:0}
 .sn i.all{background:var(--surface3);color:var(--text3)}
@@ -296,9 +280,9 @@ onUnmounted(() => { if (poll) clearInterval(poll); if (searchTimer) clearTimeout
 .subj.on{background:var(--teal-l);color:var(--teal-d);font-weight:600}
 
 @keyframes dp{0%,100%{opacity:1}50%{opacity:.35}}
-@media (prefers-reduced-motion:reduce){.dot{animation:none}}
+@media (prefers-reduced-motion:reduce){.dot{animation:none}.row,.chev,.time{transition:none}}
 @media (max-width:1100px){
-  .cl-layout{grid-template-columns:1fr}
+  .cl-layout{grid-template-columns:minmax(0,1fr)}
   .cl-rail{position:static;order:-1}
   .rail-card:first-child{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
   .rail-card:first-child h4{grid-column:1/-1;margin-bottom:0}
@@ -306,12 +290,9 @@ onUnmounted(() => { if (poll) clearInterval(poll); if (searchTimer) clearTimeout
   .rail-card:nth-child(2){display:none}
 }
 @media (max-width:640px){
-  .cl{padding:16px 14px 40px}
-  .cl-head{flex-direction:column;align-items:stretch;padding:22px 20px}
-  .deco{right:-30px}
-  .cl-titles h1{font-size:27px}
-  .live-grid{grid-template-columns:1fr}
-  .row{grid-template-columns:58px minmax(0,1fr);padding:14px}
+  .cl{padding:16px 14px 44px}
+  .live-grid{grid-template-columns:minmax(0,1fr)}
+  .row{grid-template-columns:58px minmax(0,1fr);padding:16px 14px}
   .time{padding-right:12px}
   .end{grid-column:2;justify-content:space-between}
 }

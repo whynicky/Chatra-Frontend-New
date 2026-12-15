@@ -203,7 +203,7 @@ const submit = async () => {
 
 <style>
 .modal.cf-modal{width:min(940px,calc(100vw - 24px));max-width:none;padding:0;overflow:hidden;max-height:calc(100dvh - 32px);border-radius:28px}
-.cf{display:grid;grid-template-columns:minmax(0,1fr) 330px;max-height:calc(100dvh - 34px)}
+.cf{display:grid;grid-template-columns:minmax(0,1fr) 330px;grid-template-rows:minmax(0,1fr);height:min(780px,calc(100dvh - 34px))}
 .cf-left{display:flex;flex-direction:column;min-height:0;min-width:0}
 .cf-head{display:flex;align-items:center;gap:14px;padding:26px 30px 8px}
 .cf-badge{width:52px;height:52px;border-radius:16px;background:linear-gradient(135deg,#45d2e6,#0a93a8);color:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 10px 20px -8px rgba(10,147,168,.7)}
@@ -270,7 +270,7 @@ const submit = async () => {
 .after-list i{width:20px;height:20px;border-radius:50%;background:var(--teal);color:#fff;font-style:normal;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:-1px}
 
 @media (max-width:820px){
-  .cf{grid-template-columns:1fr}
+  .cf{grid-template-columns:minmax(0,1fr)}
   .cf-right{display:none}
   .modes,.auds{grid-template-columns:1fr}
   .mode{grid-template-columns:44px 1fr;column-gap:12px;align-items:center}
