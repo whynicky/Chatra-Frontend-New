@@ -10,7 +10,7 @@
             <h2 id="cf-modal-title">{{ conference ? t('conf.edit') : t('conf.create') }}</h2>
             <p id="cf-modal-sub">{{ t('conf.create_sub') }}</p>
           </div>
-          <button type="button" class="cf-x" :aria-label="t('conf.cancel')" :disabled="saving" @click="$emit('close')">×</button>
+          <button type="button" class="cf-x" :aria-label="t('conf.cancel')" :disabled="saving" @click="$emit('close')"></button>
         </header>
 
         <div class="cf-scroll">
@@ -209,7 +209,11 @@ const submit = async () => {
 .cf-badge{width:52px;height:52px;border-radius:16px;background:linear-gradient(135deg,#45d2e6,#0a93a8);color:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 10px 20px -8px rgba(10,147,168,.7)}
 .cf-head h2{margin:0;font-size:22px;font-weight:800;letter-spacing:-.02em;color:var(--text1)}
 .cf-head p{margin:2px 0 0;font-size:13px;color:var(--text3)}
-.cf-x{margin-left:auto;width:34px;height:34px;border-radius:50%;border:0;background:var(--glass2);color:var(--text3);font-size:20px;line-height:1;cursor:pointer;align-self:flex-start}
+.cf-x{margin-left:auto;width:36px;height:36px;border-radius:50%;border:0;background:var(--glass2);color:var(--text3);font-size:0;cursor:pointer;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;position:relative;transition:background .18s,color .18s}
+.cf-x::before,.cf-x::after{content:'';position:absolute;width:14px;height:2px;border-radius:2px;background:currentColor}
+.cf-x::before{transform:rotate(45deg)}
+.cf-x::after{transform:rotate(-45deg)}
+.cf-x:hover{background:var(--glass);color:var(--text1)}
 .cf-scroll{flex:1;min-height:0;overflow-y:auto;padding:14px 30px 8px;display:grid;gap:18px;align-content:start}
 .fld{display:grid;gap:8px;border:0;padding:0;margin:0;min-width:0}
 .lbl{font-size:13px;font-weight:700;color:var(--text2);padding:0}

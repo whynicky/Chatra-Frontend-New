@@ -17,10 +17,10 @@
           <span class="item-label">{{ t('nav.classes') }}</span>
         </NuxtLink>
 
-        <NuxtLink v-if="auth.user?.role === 'student'" to="/tasks" class="sb-item" :class="{active:route.path==='/tasks'}">
+        <NuxtLink to="/tasks" class="sb-item" :class="{active:route.path==='/tasks'}">
           <div class="item-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
-            <span v-if="overdueCount" class="sb-badge">{{ overdueCount > 9 ? '9+' : overdueCount }}</span>
+            <span v-if="taskBadge" class="sb-badge">{{ taskBadge > 9 ? '9+' : taskBadge }}</span>
           </div>
           <span class="item-label">{{ t('task.nav') }}</span>
         </NuxtLink>
@@ -92,6 +92,7 @@ import { useAuthStore } from '~/stores/auth.store'
 import { useClassesStore } from '~/stores/classes.store'
 import { useAuth } from '~/composables/useAuth'
 import { useI18n } from '~/composables/useI18n'
+import { useAssignmentsSvc } from '~/services/assignments'
 const auth = useAuthStore(); const { logout } = useAuth(); const route = useRoute()
 const classesStore = useClassesStore()
 const { t, lang } = useI18n()
@@ -107,6 +108,18 @@ watch(() => auth.user?.id, () => {
 
 const isCollapsed = ref(false)
 const overdueCount = useState('tasks-overdue', () => 0)
+// У преподавателя бейдж — сколько работ ждёт проверки (одна лёгкая выборка, обновляется при возврате на вкладку).
+const pendingReview = useState('tasks-pending-review', () => 0)
+const isStaff = computed(() => auth.user?.role === 'teacher' || auth.user?.role === 'admin')
+const taskBadge = computed(() => (isStaff.value ? pendingReview.value : overdueCount.value))
+const refreshPending = async () => {
+  if (!isStaff.value) return
+  try {
+    const r = await useAssignmentsSvc().inbox({ status: 'pending', page_size: 1 })
+    pendingReview.value = r.counts.pending + r.counts.attention
+  } catch { /* бейдж необязателен */ }
+}
+watch(isStaff, v => { if (v) refreshPending() }, { immediate: true })
 const isMobile = ref(true)
 const displayName = computed(() => (auth.fullname || auth.nickname || auth.user?.email?.split('@')[0] || 'Профиль').trim())
 const profileInitials = computed(() => displayName.value.split(/\s+/).slice(0, 2).map(part => part[0]?.toUpperCase()).join('') || 'C')
@@ -142,12 +155,14 @@ onMounted(() => {
     resizeHandler = () => { isMobile.value = window.innerWidth <= 768 }
     resizeHandler()
     window.addEventListener('resize', resizeHandler)
+    window.addEventListener('focus', refreshPending)
     window.addEventListener('focus', syncPins)
     document.addEventListener('visibilitychange', syncVisiblePins)
   }
 })
 onUnmounted(() => {
   if (import.meta.client && resizeHandler) window.removeEventListener('resize', resizeHandler)
+  if (import.meta.client) window.removeEventListener('focus', refreshPending)
   window.removeEventListener('focus', syncPins)
   document.removeEventListener('visibilitychange', syncVisiblePins)
   if (collapsedClassTimer) { clearTimeout(collapsedClassTimer); collapsedClassTimer = null }

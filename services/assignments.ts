@@ -62,10 +62,51 @@ export interface AiGradeResult {
   ai_review_reasons: string | null // JSON-список строк
 }
 
+export interface InboxItem {
+  id: number
+  assignment_id: number
+  assignment_title: string
+  max_score: number
+  class_id: number
+  class_name: string
+  student_id: number
+  student_name: string
+  submitted_at: string
+  status: string
+  needs_review: boolean
+  late: boolean
+  score: number | null
+  graded_by: string | null
+}
+
+export interface InboxDue {
+  assignment_id: number
+  title: string
+  class_id: number
+  class_name: string
+  due_date: string
+  submitted: number
+  total: number
+}
+
+export interface InboxPage {
+  items: InboxItem[]
+  total: number
+  page: number
+  page_size: number
+  classes: { id: number; name: string; pending: number }[]
+  counts: { pending: number; attention: number; graded: number; all: number }
+  due_soon: InboxDue[]
+}
+
 export const useAssignmentsSvc = () => {
   const api = useApi()
 
   return {
+    /** Очередь проверки преподавателя/админа по всем предметам (только чтение). */
+    inbox: async (params: { status?: 'pending' | 'graded' | 'all'; class_id?: number | null; q?: string; page?: number; page_size?: number }): Promise<InboxPage> =>
+      (await api.get('/assignments/teacher/inbox', { params: { ...params, class_id: params.class_id || undefined, q: params.q || undefined } })).data,
+
     list: async (classId?: number, opts?: { limit?: number; offset?: number }): Promise<Assignment[]> => {
       const params: Record<string, any> = {}
       if (classId !== undefined) params.class_id = classId

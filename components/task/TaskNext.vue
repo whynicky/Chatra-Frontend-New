@@ -1,17 +1,17 @@
 <template>
   <NuxtLink :to="to" class="tn">
     <div class="top">
-      <span class="tag">{{ t('task.next_up') }}</span>
-      <span v-if="soon" class="hot">{{ t('task.g_today') }}</span>
+      <span class="tag">{{ tag || t('task.next_up') }}</span>
+      <span v-if="since ? !!hot : soon" class="hot">{{ hot || t('task.g_today') }}</span>
     </div>
     <h3>{{ title }}</h3>
     <p class="sub">{{ className }}</p>
     <div class="bottom">
       <div class="clock-wrap">
-        <span class="clock-label">{{ t('task.time_left') }}</span>
+        <span class="clock-label">{{ clockLabel || t('task.time_left') }}</span>
         <span class="clock">{{ clock }}</span>
       </div>
-      <span class="cta">{{ t('task.open') }}</span>
+      <span class="cta">{{ cta || t('task.open') }}</span>
     </div>
   </NuxtLink>
 </template>
@@ -20,7 +20,7 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useI18n } from '~/composables/useI18n'
 
-const props = defineProps<{ to: string; title: string; className: string; deadline: Date }>()
+const props = defineProps<{ to: string; title: string; className: string; deadline?: Date; since?: Date; tag?: string; clockLabel?: string; cta?: string; hot?: string }>()
 const { t } = useI18n()
 
 const now = ref(Date.now())
@@ -29,7 +29,11 @@ onMounted(() => { timer = setInterval(() => { now.value = Date.now() }, 1000) })
 onUnmounted(() => { if (timer) clearInterval(timer) })
 
 const pad = (n: number) => String(n).padStart(2, '0')
-const left = computed(() => Math.max(0, Math.floor((props.deadline.getTime() - now.value) / 1000)))
+const left = computed(() => {
+  // «Осталось» до срока или «ждёт уже» с момента сдачи — считаем в секундах в обе стороны.
+  const ref = props.since ? now.value - props.since.getTime() : (props.deadline as Date).getTime() - now.value
+  return Math.max(0, Math.floor(ref / 1000))
+})
 const soon = computed(() => left.value < 86400)
 const clock = computed(() => {
   const sec = left.value
