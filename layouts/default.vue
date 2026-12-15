@@ -3,6 +3,7 @@
     <AppSidebar />
     <main class="shell-main"><slot /></main>
     <ToastContainer />
+    <ConferenceBanner />
     <LazyFilePreviewModal />
   </div>
 </template>

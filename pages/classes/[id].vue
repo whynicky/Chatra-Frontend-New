@@ -89,6 +89,13 @@
             </button>
           </div>
 
+          <div v-if="tab !== 'ai'" class="conf-entry">
+            <NuxtLink :to="`/classes/${classId}/conferences`" class="quick-action-btn">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+              {{ t('conf.title') }}
+            </NuxtLink>
+          </div>
+
           <div v-if="isArchivedForUser" class="archive-notice">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
             {{ t('cohort.readonly_notice') }}
@@ -1404,6 +1411,7 @@ html.dark .tabs-indicator{box-shadow:0 1px 4px rgba(0,0,0,.35)}
 /* Teacher create actions — below the tabs row (never inside the cover).
    Мягкая тень вместо жёсткой линии-разделителя (в духе Apple: edge effect,
    а не hairline) — граница появляется только когда есть что отделять. */
+.conf-entry{padding:10px 24px 0;display:flex}.conf-entry .quick-action-btn{text-decoration:none}
 .tab-action-bar{display:flex;align-items:center;gap:10px;padding:10px 24px 14px;flex-shrink:0;background:var(--surface);box-shadow:0 8px 12px -10px rgba(0,0,0,.16)}
 html.dark .tab-action-bar{box-shadow:0 8px 12px -10px rgba(0,0,0,.4)}
 

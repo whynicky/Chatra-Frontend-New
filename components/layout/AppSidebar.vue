@@ -10,11 +10,18 @@
 
     <div class="sb-body">
       <nav class="sb-nav">
-        <NuxtLink to="/" class="sb-item" :class="{active:route.path==='/'||route.path.startsWith('/classes')}">
+        <NuxtLink to="/" class="sb-item" :class="{active:route.path==='/'||(route.path.startsWith('/classes')&&!/^\/classes\/[^/]+\/conferences/.test(route.path))}">
           <div class="item-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M9 2v6l2.5-1.6L14 8V2"/></svg>
           </div>
           <span class="item-label">{{ t('nav.classes') }}</span>
+        </NuxtLink>
+
+        <NuxtLink to="/conferences" class="sb-item" :class="{active:route.path==='/conferences'||route.path.startsWith('/conferences/')||/^\/classes\/[^/]+\/conferences/.test(route.path)}">
+          <div class="item-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+          </div>
+          <span class="item-label">{{ t('conf.title') }}</span>
         </NuxtLink>
 
         <NuxtLink v-if="auth.isAdmin" to="/admin" class="sb-item" :class="{active:route.path==='/admin'}">

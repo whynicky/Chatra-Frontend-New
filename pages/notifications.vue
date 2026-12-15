@@ -23,10 +23,11 @@
           :key="item.key"
           :class="['notif-card', { unread: !item.read }]"
           :style="!item.read ? { borderLeftColor: item.color } : {}"
-          @click="markRead(item.key)"
+          @click="openItem(item)"
         >
           <div class="notif-icon" :style="{ background: item.color + '16' }">
-            <svg v-if="item.type==='assignment'" width="18" height="18" viewBox="0 0 24 24" fill="none" :stroke="item.color" stroke-width="2"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1" ry="1"/><path d="M9 12h6M9 16h4"/></svg>
+            <svg v-if="item.type==='conference'" width="18" height="18" viewBox="0 0 24 24" fill="none" :stroke="item.color" stroke-width="2"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+            <svg v-else-if="item.type==='assignment'" width="18" height="18" viewBox="0 0 24 24" fill="none" :stroke="item.color" stroke-width="2"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1" ry="1"/><path d="M9 12h6M9 16h4"/></svg>
             <svg v-else-if="item.type==='deadline'" width="18" height="18" viewBox="0 0 24 24" fill="none" :stroke="item.color" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
             <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" :stroke="item.color" stroke-width="2"><polyline points="22 11.08 12 2.18 2 11.08"/><path d="M22 11.08V19a2 2 0 01-2 2H4a2 2 0 01-2-2v-7.92"/><polyline points="7 22 7 12 17 12 17 22"/></svg>
           </div>
@@ -47,6 +48,7 @@ import { useRouter } from '#app'
 import { useAuthStore } from '~/stores/auth.store'
 import { useAssignmentsSvc } from '~/services/assignments'
 import { useClassesSvc } from '~/services/classes'
+import { useConferencesSvc } from '~/services/conferences'
 import { useNotificationsSvc } from '~/services/notifications'
 import { parseUtc } from '~/composables/useDeadline'
 import { useNotificationsStore } from '~/stores/notifications.store'
@@ -69,7 +71,8 @@ const goBack = () => router.push('/')
 
 interface NotifItem {
   key: string
-  type: 'assignment' | 'deadline' | 'grade'
+  type: 'assignment' | 'deadline' | 'grade' | 'conference'
+  to?: string
   title: string
   desc: string
   date: string
@@ -96,6 +99,11 @@ const markAllRead = () => {
   items.value.forEach(i => { i.read = true; stateMap.value[i.key] = { read: true, dismissed: stateMap.value[i.key]?.dismissed || false } })
   notifStore.setUnread(0)
   if (keys.length) notifSvc.readAll(keys).catch(() => {})
+}
+
+const openItem = (item: NotifItem) => {
+  markRead(item.key)
+  if (item.to) router.push(item.to)
 }
 
 const unreadCount = computed(() => items.value.filter(i => !i.read).length)
@@ -191,6 +199,27 @@ onMounted(async () => {
         date: s.grade?.graded_at || s.submitted_at,
         color: 'var(--green)',
         read: isRead(key),
+      })
+    }
+
+    // Конференции: идущие сейчас и запланированные — отдельный ключ на каждое
+    // состояние, чтобы «началась» не терялась за уже прочитанным «запланирована».
+    const confs = await useConferencesSvc().upcoming().catch(() => [] as any[])
+    for (const c of confs) {
+      const key = `conference:${c.id}:${c.status}`
+      if (isDismissed(key)) continue
+      const live = c.status === 'live'
+      const when = c.scheduled_at
+        ? parseUtc(c.scheduled_at).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+        : ''
+      collected.push({
+        key, type: 'conference',
+        title: live ? t('conf.live_now') : t('conf.new'),
+        desc: `${c.title} · ${c.class_name}${!live && when ? ' — ' + when : ''}`,
+        date: live ? (c.started_at || c.created_at) : c.created_at,
+        color: live ? 'var(--red)' : 'var(--teal)',
+        read: isRead(key),
+        to: live ? `/conferences/${c.id}` : `/classes/${c.class_id}/conferences`,
       })
     }
 

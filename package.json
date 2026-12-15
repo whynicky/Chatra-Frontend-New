@@ -21,6 +21,7 @@
     "docx-preview": "^0.3.7",
     "dompurify": "^3.4.16",
     "katex": "^0.19.0",
+    "livekit-client": "^2.26.3",
     "nuxt": "^3.21.11",
     "pdfjs-dist": "^6.2.108",
     "pinia": "^2.3.1",
