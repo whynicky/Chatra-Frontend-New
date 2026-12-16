@@ -1,5 +1,5 @@
 <template>
-  <div class="room">
+  <div class="room" @click="leaveMenu = false">
     <div v-if="state === 'connecting'" class="room-msg"><div class="spin-ring"></div><p>{{ t('conf.connecting') }}</p></div>
     <div v-else-if="state !== 'ready'" class="room-msg">
       <p>{{ state === 'waiting' ? t('conf.waiting') : state === 'ended' ? t('conf.ended_msg') : errorText }}</p>
@@ -9,38 +9,75 @@
     <template v-else>
       <header class="top">
         <strong class="title">{{ title }}</strong>
-        <div class="meta">
-          <span class="timer"><i></i>{{ elapsed }}</span>
-        </div>
+        <span class="timer"><i></i>{{ elapsed }}</span>
       </header>
 
+      <button v-if="soundBlocked" class="sound-bar" @click="enableSound">
+        <ConfIcon name="volume" :size="18" />{{ t('conf.enable_sound') }}
+      </button>
+
+      <div v-if="screenOn && !selfBannerHidden" class="self-banner">
+        <span class="dot"></span><b>{{ t('conf.you_share') }}</b>
+        <button class="stop" @click="toggleScreen">{{ t('conf.stop_share') }}</button>
+        <button class="close" :aria-label="t('conf.hide')" @click="selfBannerHidden = true"><ConfIcon name="x" :size="16" /></button>
+      </div>
+
       <div class="body">
-        <div class="stage">
-          <!-- Демонстрация экрана: экран на всю сцену, лица — лентой сбоку (её можно скрыть). -->
+        <div ref="stageEl" class="stage" @pointermove="pokeWho" @pointerdown="pokeWho">
+          <!-- Демонстрация экрана: экран крупно, лица — лентой (её можно скрыть). -->
           <div v-if="presenter" :class="['pres', { solo: peopleHidden }]">
             <div class="pres-main">
-              <div v-if="presenter.isLocal" class="self-share">
-                <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
-                <b>{{ t('conf.you_share') }}</b>
-                <button class="mini danger" @click="toggleScreen">{{ t('conf.stop_share') }}</button>
-              </div>
-              <ConferenceTile v-else :participant="presenter" source="screen" :tick="tick" :you-label="t('conf.you')" fill />
-              <div class="pres-bar">
-                <span class="who">{{ presenter.isLocal ? t('conf.you') : (presenter.name || presenter.identity) }} {{ t('conf.shares') }}</span>
-                <button class="toggle" @click="peopleHidden = !peopleHidden">
-                  {{ peopleHidden ? t('conf.show_people') : t('conf.hide_people') }}
-                </button>
-              </div>
+              <ConferenceTile :participant="presenter" source="screen" :tick="tick" :you-label="t('conf.you')" fill />
+              <transition name="fade">
+                <div v-if="whoShown && !whoDismissed" class="pres-bar">
+                  <span class="who">
+                    {{ presenter.name || presenter.identity }} {{ t('conf.shares') }}
+                    <button class="who-x" :aria-label="t('conf.hide')" @click="dismissWho"><ConfIcon name="x" :size="14" /></button>
+                  </span>
+                  <button class="toggle" @click="peopleHidden = !peopleHidden">
+                    <ConfIcon name="users" :size="15" />{{ peopleHidden ? t('conf.show_people') : t('conf.hide_people') }}
+                  </button>
+                </div>
+              </transition>
+              <button v-if="!whoShown || whoDismissed" class="people-fab" :aria-label="peopleHidden ? t('conf.show_people') : t('conf.hide_people')" @click="peopleHidden = !peopleHidden">
+                <ConfIcon name="users" :size="18" />
+              </button>
             </div>
             <div v-if="!peopleHidden" class="strip">
-              <ConferenceTile v-for="p in stripPeople" :key="p.identity" :participant="p" source="camera" :tick="tick" :you-label="t('conf.you')" :hand="hands.has(p.identity)" />
+              <ConferenceTile v-for="p in stripPeople" :key="p.identity" :participant="p" source="camera" :tick="tick" :you-label="t('conf.you')" :hand="hands.has(p.identity)" compact />
               <div v-if="ordered.length > stripPeople.length" class="more-chip">+{{ ordered.length - stripPeople.length }}</div>
             </div>
           </div>
 
+          <div v-else-if="duo && duoMain && duoPip" class="duo">
+            <div :class="['main-tile', { clickable: duoSwapped }]" :title="duoSwapped ? t('conf.unpin') : ''" @click="duoSwapped && swapDuo()">
+              <ConferenceTile :participant="duoMain" source="camera" :tick="tick" :you-label="t('conf.you')" :hand="hands.has(duoMain.identity)" fill />
+            </div>
+            <div class="pip" role="button" tabindex="0" :title="t('conf.pin')" @click="swapDuo" @keydown.enter="swapDuo">
+              <ConferenceTile :participant="duoPip" source="camera" :tick="tick" :you-label="t('conf.you')" :hand="hands.has(duoPip.identity)" fill compact />
+            </div>
+          </div>
+
+          <!-- Закреплённый участник (клик по плитке): он крупно, остальные лентой. -->
+          <div v-else-if="spotlight" :class="['pres', { solo: peopleHidden }]">
+            <div class="pres-main main-tile clickable" :title="t('conf.unpin')" @click="pinned = null">
+              <ConferenceTile :participant="spotlight" source="camera" :tick="tick" :you-label="t('conf.you')" :hand="hands.has(spotlight.identity)" fill />
+              <button class="people-fab on" :aria-label="peopleHidden ? t('conf.show_people') : t('conf.hide_people')" @click.stop="peopleHidden = !peopleHidden">
+                <ConfIcon name="users" :size="18" />
+              </button>
+            </div>
+            <div v-if="!peopleHidden" class="strip">
+              <div v-for="p in spotStrip" :key="p.identity" class="clickable" :title="t('conf.pin')" @click="pinned = p.identity">
+                <ConferenceTile :participant="p" source="camera" :tick="tick" :you-label="t('conf.you')" :hand="hands.has(p.identity)" compact />
+              </div>
+            </div>
+          </div>
+
           <div v-else class="gallery">
-            <div class="grid" :class="`n${Math.min(pagePeople.length, 9)}`">
-              <ConferenceTile v-for="p in pagePeople" :key="p.identity" :participant="p" source="camera" :tick="tick" :you-label="t('conf.you')" :hand="hands.has(p.identity)" />
+            <div class="grid" :style="tilesStyle">
+              <div v-for="p in pagePeople" :key="p.identity" class="cell clickable" :title="t('conf.pin')" @click="pinned = p.identity" :style="{ width: tiles.w + 'px', height: tiles.h + 'px' }">
+                <ConferenceTile :participant="p" source="camera" :tick="tick" :you-label="t('conf.you')" :hand="hands.has(p.identity)" fill />
+              </div>
             </div>
             <div v-if="pageCount > 1" class="pager">
               <button :disabled="gridPage <= 0" aria-label="‹" @click="gridPage--">‹</button>
@@ -50,17 +87,21 @@
           </div>
         </div>
 
-        <aside v-if="panel" class="side">
+        <div v-if="panel" class="scrim" @click="panel = null"></div>
+        <aside v-if="panel" class="side" @click.stop>
           <div class="side-head">
             <h3>{{ panel === 'people' ? `${t('conf.people')} (${participants.length})` : t('conf.chat') }}</h3>
-            <button class="x" aria-label="×" @click="panel = null">×</button>
+            <button class="x" :aria-label="t('conf.hide')" @click="panel = null"><ConfIcon name="x" :size="20" /></button>
           </div>
           <template v-if="panel === 'people'">
             <ul class="people">
               <li v-for="p in sortedPeople" :key="p.identity">
-                <span class="ava">{{ (p.name || p.identity).slice(0, 1).toUpperCase() }}</span>
+                <span class="ava" :style="{ background: 'hsl(' + (p.identity.length * 47 % 360) + ' 38% 40%)' }">{{ initialOf(p) }}</span>
                 <span class="pname">
                   <span v-if="hands.has(p.identity)">✋ </span>{{ p.name || p.identity }}<em v-if="p.isLocal"> ({{ t('conf.you') }})</em>
+                </span>
+                <span class="state-ico">
+                  <ConfIcon :name="p.isMicrophoneEnabled ? 'mic' : 'mic-off'" :size="15" :class="{ muted: !p.isMicrophoneEnabled }" />
                 </span>
                 <template v-if="isHost && !p.isLocal">
                   <button v-if="hands.has(p.identity)" class="mini" @click="lowerHand(p)">{{ t('conf.lower_hand') }}</button>
@@ -75,52 +116,47 @@
             <div ref="chatList" class="chat-list">
               <p v-if="!messages.length" class="chat-empty">{{ t('conf.chat_empty') }}</p>
               <div v-for="m in messages" :key="m.id" :class="['msg', { own: m.own }]">
-                <b>{{ m.own ? t('conf.you') : m.name }}</b>
+                <div class="msg-meta"><b>{{ m.own ? t('conf.you') : m.name }}</b><time>{{ m.time }}</time></div>
                 <span>{{ m.text }}</span>
               </div>
             </div>
             <form class="chat-form" @submit.prevent="sendChat">
               <input v-model="draft" maxlength="500" :placeholder="t('conf.chat_placeholder')" />
-              <button class="send" :disabled="!draft.trim()" aria-label="→">→</button>
+              <button class="send" :disabled="!draft.trim()" aria-label="send"><ConfIcon name="send" :size="18" /></button>
             </form>
           </template>
         </aside>
       </div>
 
       <footer class="bar">
-        <button :class="['ctl', { off: !micOn }]" @click="toggleMic">
-          <svg v-if="micOn" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2M12 19v4M8 23h8"/></svg>
-          <svg v-else width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="1" y1="1" x2="23" y2="23"/><path d="M9 9v3a3 3 0 005.12 2.12M15 9.34V4a3 3 0 00-5.94-.6M17 16.95A7 7 0 015 12v-2m14 0v2a7 7 0 01-.11 1.23M12 19v4M8 23h8"/></svg>
-          <span>{{ t('conf.mic') }}</span>
-        </button>
-        <button :class="['ctl', { off: !camOn }]" :disabled="!canVideo" @click="toggleCam">
-          <svg v-if="camOn" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
-          <svg v-else width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 16v1a2 2 0 01-2 2H3a2 2 0 01-2-2V7a2 2 0 012-2h2m5.66 0H14a2 2 0 012 2v3.34l1 1L23 7v10"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
-          <span>{{ t('conf.cam') }}</span>
-        </button>
-        <button :class="['ctl', { on: screenOn }]" :disabled="!canScreen" @click="toggleScreen">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
-          <span>{{ t('conf.screen') }}</span>
-        </button>
-        <button :class="['ctl', { on: panel === 'people' }]" @click="togglePanel('people')">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg>
-          <span>{{ t('conf.people') }} ({{ participants.length }})</span>
-          <em v-if="hands.size" class="badge">✋{{ hands.size }}</em>
-        </button>
-        <button :class="['ctl', { on: panel === 'chat' }]" @click="togglePanel('chat')">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
-          <span>{{ t('conf.chat') }}</span>
-          <em v-if="unreadChat" class="badge">{{ unreadChat }}</em>
-        </button>
-        <button :class="['ctl', { on: handUp }]" @click="toggleHand">
-          <span class="emoji">✋</span>
-          <span>{{ t('conf.hand') }}</span>
-        </button>
-        <button class="ctl leave" @click="leave">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.68 13.31a16 16 0 003.41 2.6l1.27-1.27a2 2 0 012.11-.45 12.84 12.84 0 002.81.7 2 2 0 011.72 2v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72 12.84 12.84 0 00.7 2.81 2 2 0 01-.45 2.11L8.09 9.91"/><line x1="23" y1="1" x2="1" y2="23"/></svg>
-          <span>{{ t('conf.leave') }}</span>
-        </button>
-        <button v-if="isHost" class="ctl end" @click="endForAll"><span>{{ t('conf.end') }}</span></button>
+        <div class="bar-left"><span class="bar-time">{{ elapsed }}</span><span class="bar-title">{{ title }}</span></div>
+        <div class="bar-mid">
+          <button :class="['rb', { off: !micOn }]" :title="t('conf.mic')" :aria-label="t('conf.mic')" @click="toggleMic"><ConfIcon :name="micOn ? 'mic' : 'mic-off'" /></button>
+          <button :class="['rb', { off: !camOn }]" :disabled="!canVideo" :title="t('conf.cam')" :aria-label="t('conf.cam')" @click="toggleCam"><ConfIcon :name="camOn ? 'video' : 'video-off'" /></button>
+          <button v-if="canShareUi" :class="['rb', 'share-btn', { on: screenOn }]" :title="t('conf.screen')" :aria-label="t('conf.screen')" @click="toggleScreen"><ConfIcon name="screen" /></button>
+          <button :class="['rb', { on: handUp }]" :title="t('conf.hand')" :aria-label="t('conf.hand')" @click="toggleHand"><ConfIcon name="hand" /></button>
+          <button class="rb mob-only" :class="{ on: panel === 'people' }" :title="t('conf.people')" :aria-label="t('conf.people')" @click="togglePanel('people')">
+            <ConfIcon name="users" /><em v-if="hands.size" class="badge">{{ hands.size }}</em>
+          </button>
+          <button class="rb mob-only" :class="{ on: panel === 'chat' }" :title="t('conf.chat')" :aria-label="t('conf.chat')" @click="togglePanel('chat')">
+            <ConfIcon name="chat" /><em v-if="unreadChat" class="badge">{{ unreadChat }}</em>
+          </button>
+          <div class="leave-wrap" @click.stop>
+            <button class="rb leave" :title="t('conf.leave')" :aria-label="t('conf.leave')" @click="isHost ? (leaveMenu = !leaveMenu) : leave()"><ConfIcon name="hangup" /></button>
+            <div v-if="leaveMenu" class="leave-menu">
+              <button @click="leave">{{ t('conf.leave') }}</button>
+              <button class="danger" @click="endForAll">{{ t('conf.end') }}</button>
+            </div>
+          </div>
+        </div>
+        <div class="bar-right">
+          <button :class="['rb flat', { on: panel === 'people' }]" :title="t('conf.people')" :aria-label="t('conf.people')" @click="togglePanel('people')">
+            <ConfIcon name="users" /><span class="cnt">{{ participants.length }}</span><em v-if="hands.size" class="badge">{{ hands.size }}</em>
+          </button>
+          <button :class="['rb flat', { on: panel === 'chat' }]" :title="t('conf.chat')" :aria-label="t('conf.chat')" @click="togglePanel('chat')">
+            <ConfIcon name="chat" /><em v-if="unreadChat" class="badge">{{ unreadChat }}</em>
+          </button>
+        </div>
       </footer>
     </template>
     <div ref="audioBox" class="audio-box"></div>
@@ -128,8 +164,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { Room, RoomEvent, Track, DisconnectReason, type Participant, type RemoteTrack } from 'livekit-client'
+import ConfIcon from '~/components/conference/ConfIcon.vue'
 import { useI18n } from '~/composables/useI18n'
 import { useToast } from '~/composables/useToast'
 import { useAuthStore } from '~/stores/auth.store'
@@ -166,13 +203,25 @@ const canScreen = ref(true)
 const panel = ref<'people' | 'chat' | null>(null)
 const hands = ref(new Set<string>())
 const handUp = ref(false)
-const messages = ref<{ id: number; name: string; text: string; own: boolean }[]>([])
+const messages = ref<{ id: number; name: string; text: string; own: boolean; time: string }[]>([])
 const unreadChat = ref(0)
 const draft = ref('')
 const peopleHidden = ref(false)
 const gridPage = ref(0)
-const PER_PAGE = 12
 const STRIP_MAX = 8
+const stageEl = ref<HTMLElement | null>(null)
+const stageBox = ref({ w: 0, h: 0 })
+const narrow = computed(() => stageBox.value.w > 0 && stageBox.value.w < 640)
+const PER_PAGE = computed(() => (narrow.value ? 6 : 12))
+const leaveMenu = ref(false)
+const pinned = ref<string | null>(null)
+const soundBlocked = ref(false)
+const whoShown = ref(true)
+const whoDismissed = ref(false)
+const selfBannerHidden = ref(false)
+const canShareUi = computed(() => canScreen.value && typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia)
+let whoTimer: ReturnType<typeof setTimeout> | null = null
+let resizeObs: ResizeObserver | null = null
 const SPEAKER_WINDOW_MS = 8000
 const spokeAt = new Map<string, number>()
 const chatList = ref<HTMLElement | null>(null)
@@ -205,21 +254,79 @@ const ordered = computed<Participant[]>(() => {
   const sorted = [...list].sort((a, b) => score(b) - score(a) || index.get(a.identity)! - index.get(b.identity)!)
   // Себя оставляем на первой странице, даже если молчим.
   const me = sorted.findIndex(p => p.isLocal)
-  if (me >= PER_PAGE) { const [self] = sorted.splice(me, 1); sorted.splice(PER_PAGE - 1, 0, self) }
+  const per = PER_PAGE.value
+  if (me >= per) { const [self] = sorted.splice(me, 1); sorted.splice(per - 1, 0, self) }
   return sorted
 })
 
-const pageCount = computed(() => Math.max(1, Math.ceil(ordered.value.length / PER_PAGE)))
+const pageCount = computed(() => Math.max(1, Math.ceil(ordered.value.length / PER_PAGE.value)))
 const pagePeople = computed(() => {
   const page = Math.min(gridPage.value, pageCount.value - 1)
-  return ordered.value.slice(page * PER_PAGE, (page + 1) * PER_PAGE)
+  return ordered.value.slice(page * PER_PAGE.value, (page + 1) * PER_PAGE.value)
 })
 
+// Двое в комнате: собеседник на весь экран, себя — маленьким окошком (как в Meet).
+const duo = computed(() => ordered.value.length === 2 && pagePeople.value.length === 2)
+const duoOther = computed(() => ordered.value.find(p => !p.isLocal) ?? null)
+const duoSelf = computed(() => ordered.value.find(p => p.isLocal) ?? null)
+// В паре по умолчанию собеседник крупно, а вы в углу; клик по своему окошку меняет их местами (как в Zoom).
+const duoSwapped = computed(() => !!duoSelf.value && pinned.value === duoSelf.value.identity)
+const duoMain = computed(() => (duoSwapped.value ? duoSelf.value : duoOther.value))
+const duoPip = computed(() => (duoSwapped.value ? duoOther.value : duoSelf.value))
+const swapDuo = () => { pinned.value = duoSwapped.value || !duoSelf.value ? null : duoSelf.value.identity }
+
+// Закреплённый, если он ещё в комнате (ушёл — закрепление снимается само).
+const spotlight = computed<Participant | null>(() => {
+  void tick.value
+  return pinned.value ? participants.value.find(p => p.identity === pinned.value) ?? null : null
+})
+const spotStrip = computed(() => ordered.value.filter(p => p.identity !== pinned.value).slice(0, STRIP_MAX))
+watch(spotlight, v => { if (!v) pinned.value = null })
+
+// Размер плиток подбираем так, чтобы они занимали максимум площади сцены без прокрутки.
+const tiles = computed(() => {
+  const n = duo.value ? 0 : pagePeople.value.length
+  const { w, h } = stageBox.value
+  const gap = narrow.value ? 6 : 10
+  const reserve = pageCount.value > 1 ? 44 : 0
+  const H = Math.max(0, h - reserve)
+  if (!n || w < 40 || H < 40) return { w: 0, h: 0, cols: 1, gap }
+  const ratios = narrow.value && w < H ? [3 / 4, 1, 16 / 9] : [16 / 9]
+  let best = { w: 0, h: 0, cols: 1, gap }
+  for (const r of ratios) {
+    for (let cols = 1; cols <= n; cols++) {
+      const rows = Math.ceil(n / cols)
+      let tw = (w - gap * (cols - 1)) / cols
+      let th = (H - gap * (rows - 1)) / rows
+      if (tw / th > r) tw = th * r; else th = tw / r
+      if (tw > best.w) best = { w: Math.floor(tw), h: Math.floor(th), cols, gap }
+    }
+  }
+  return best
+})
+const tilesStyle = computed(() => ({
+  width: `${tiles.value.cols * tiles.value.w + (tiles.value.cols - 1) * tiles.value.gap}px`,
+  gap: `${tiles.value.gap}px`,
+}))
+
+watch(() => pageCount.value, c => { if (gridPage.value >= c) gridPage.value = c - 1 })
+
 // Кто показывает экран (первый из показывающих).
+// Свою демонстрацию себе не показываем (иначе «зеркало в зеркале»): вместо этого — компактная плашка.
 const presenter = computed<Participant | null>(() => {
   void tick.value
-  return participants.value.find(p => p.getTrackPublication(Track.Source.ScreenShare)?.track || (p.isLocal && p.isScreenShareEnabled)) ?? null
+  return participants.value.find(p => !p.isLocal && p.getTrackPublication(Track.Source.ScreenShare)?.track) ?? null
 })
+
+const pokeWho = () => {
+  if (whoDismissed.value) return
+  whoShown.value = true
+  if (whoTimer) clearTimeout(whoTimer)
+  whoTimer = setTimeout(() => { whoShown.value = false }, 4000)
+}
+const dismissWho = () => { whoDismissed.value = true; whoShown.value = false }
+watch(() => presenter.value?.identity, id => { whoDismissed.value = false; if (id) pokeWho() })
+watch(screenOn, () => { selfBannerHidden.value = false })
 const stripPeople = computed(() => ordered.value.slice(0, STRIP_MAX))
 
 const bump = () => { tick.value++ ; syncLocal() }
@@ -239,6 +346,7 @@ const TOPIC = 'conf'
 const enc = new TextEncoder()
 const dec = new TextDecoder()
 let msgSeq = 0
+const nowHM = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 
 const sendData = (msg: Record<string, unknown>) =>
   room?.localParticipant.publishData(enc.encode(JSON.stringify(msg)), { reliable: true, topic: TOPIC }).catch(() => {})
@@ -255,7 +363,7 @@ const onData = (payload: Uint8Array, p?: Participant, _kind?: unknown, topic?: s
   let m: any
   try { m = JSON.parse(dec.decode(payload)) } catch { return }
   if (m.t === 'chat' && typeof m.text === 'string') {
-    messages.value.push({ id: ++msgSeq, name: p.name || p.identity, text: m.text.slice(0, 500), own: false })
+    messages.value.push({ id: ++msgSeq, name: p.name || p.identity, text: m.text.slice(0, 500), own: false, time: nowHM() })
     if (panel.value === 'chat') scrollChat(); else unreadChat.value++
   } else if (m.t === 'hand') {
     const next = new Set(hands.value)
@@ -271,7 +379,7 @@ const sendChat = () => {
   const text = draft.value.trim()
   if (!text) return
   sendData({ t: 'chat', text })
-  messages.value.push({ id: ++msgSeq, name: '', text, own: true })
+  messages.value.push({ id: ++msgSeq, name: '', text, own: true, time: nowHM() })
   draft.value = ''
   scrollChat()
 }
@@ -290,6 +398,7 @@ const lowerAllHands = () => sendData({ t: 'lower', identity: '*' })
 // «ведущий» для остальных — тот, чей identity совпал с created_by (см. onMounted).
 const hostIdentities = new Set<string>()
 
+const initialOf = (p: Participant) => (p.name || p.identity || '?').trim().slice(0, 1).toUpperCase()
 const userIdOf = (p: Participant) => Number(p.identity.replace(/^u/, ''))
 
 onMounted(async () => {
@@ -326,6 +435,7 @@ onMounted(async () => {
       if (track.kind === Track.Kind.Audio && audioBox.value) audioBox.value.appendChild(track.attach())
       bump()
     })
+    room.on(ev.AudioPlaybackStatusChanged, () => { soundBlocked.value = !!room && !room.canPlaybackAudio })
     room.on(ev.TrackUnsubscribed, (track: RemoteTrack) => { track.detach().forEach(el => el.remove()); bump() })
     room.on(ev.Disconnected, (reason?: DisconnectReason) => {
       if (leftByUser) return
@@ -336,6 +446,13 @@ onMounted(async () => {
 
     await room.connect(res.url, res.token)
     state.value = 'ready'
+    soundBlocked.value = !room.canPlaybackAudio
+    bump() // показать себя и тех, кто уже в комнате, не дожидаясь событий
+    await nextTick()
+    if (stageEl.value) {
+      resizeObs = new ResizeObserver(([e]) => { stageBox.value = { w: Math.floor(e.contentRect.width), h: Math.floor(e.contentRect.height) } })
+      resizeObs.observe(stageEl.value)
+    }
     // Ведущий входит с микрофоном (и камерой в видеоконференции); студенты — с выключенными.
     if (isHost.value) {
       await room.localParticipant.setMicrophoneEnabled(true).catch(() => toast.err(t('conf.media_denied')))
@@ -353,7 +470,14 @@ onMounted(async () => {
 
 const toggleMic = async () => { await room?.localParticipant.setMicrophoneEnabled(!micOn.value).catch(() => toast.err(t('conf.media_denied'))); syncLocal() }
 const toggleCam = async () => { await room?.localParticipant.setCameraEnabled(!camOn.value).catch(() => toast.err(t('conf.media_denied'))); syncLocal() }
-const toggleScreen = async () => { await room?.localParticipant.setScreenShareEnabled(!screenOn.value).catch(() => {}); syncLocal() }
+// Со звуком вкладки/системы: без audio: true браузер не отдаёт звук, и участники слышат тишину.
+const toggleScreen = async () => {
+  const on = !screenOn.value
+  const opts = on ? { audio: true, systemAudio: 'include', selfBrowserSurface: 'exclude', surfaceSwitching: 'include', contentHint: 'detail' } : undefined
+  await room?.localParticipant.setScreenShareEnabled(on, opts as any).catch(() => {})
+  syncLocal()
+}
+const enableSound = async () => { await room?.startAudio().catch(() => {}); soundBlocked.value = !!room && !room.canPlaybackAudio }
 
 const cleanup = async () => {
   leftByUser = true
@@ -363,12 +487,14 @@ const cleanup = async () => {
 }
 
 const leave = async () => {
+  leaveMenu.value = false
   await cleanup()
   svc.leave(confId.value).catch(() => {})
   router.push(`/conferences/${confId.value}`)
 }
 
 const endForAll = async () => {
+  leaveMenu.value = false
   if (!window.confirm(t('conf.finish_confirm'))) return
   try { await svc.end(confId.value) } catch { toast.err(t('conf.error')); return }
   await cleanup()
@@ -378,81 +504,144 @@ const endForAll = async () => {
 const mute = (p: Participant) => svc.mute(confId.value, userIdOf(p)).catch(() => toast.err(t('conf.error')))
 const kick = (p: Participant) => svc.kick(confId.value, userIdOf(p)).catch(() => toast.err(t('conf.error')))
 
-onBeforeUnmount(() => { window.removeEventListener('pagehide', onPageHide); if (!leftByUser) { cleanup(); svc.leave(confId.value).catch(() => {}) } })
+onBeforeUnmount(() => { resizeObs?.disconnect(); if (whoTimer) clearTimeout(whoTimer); window.removeEventListener('pagehide', onPageHide); if (!leftByUser) { cleanup(); svc.leave(confId.value).catch(() => {}) } })
 </script>
 <style scoped>
-.room{position:fixed;inset:0;z-index:1000;background:#0b0c0e;color:#fff;display:flex;flex-direction:column}
+.room{position:fixed;inset:0;z-index:1000;background:#202124;color:#e8eaed;display:flex;flex-direction:column;font-family:inherit}
 .room-msg{margin:auto;text-align:center;display:grid;gap:16px;justify-items:center;padding:24px}
-.back-btn{padding:10px 20px;border-radius:99px;background:#2c2c2e;color:#fff;text-decoration:none;font-weight:600;font-size:14px}
-.top{display:flex;align-items:center;gap:14px;padding:14px 20px}
-.title{flex:1;font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.meta{display:flex;align-items:center;gap:12px;font-size:13px;color:#a1a1a6}
-.timer{display:inline-flex;align-items:center;gap:7px;font-variant-numeric:tabular-nums}
-.timer i{width:8px;height:8px;border-radius:50%;background:#ef4444;animation:rp 1.4s infinite}
+.back-btn{padding:10px 20px;border-radius:99px;background:#3c4043;color:#fff;text-decoration:none;font-weight:600;font-size:14px}
+button{font-family:inherit}
+.top{display:none;align-items:center;gap:10px;padding:10px 14px}
+.title{flex:1;font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.timer{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:#9aa0a6;font-variant-numeric:tabular-nums}
+.timer i{width:8px;height:8px;border-radius:50%;background:#ea4335;animation:rp 1.4s infinite}
 @keyframes rp{0%,100%{opacity:1}50%{opacity:.35}}
-.body{flex:1;min-height:0;display:flex;gap:12px;padding:0 14px}
-.stage{flex:1;min-width:0;min-height:0;display:flex}
-.gallery{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;overflow:auto}
-.grid{width:100%;display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));align-content:center}
-.grid.n1{max-width:960px}
-.grid.n2,.grid.n3,.grid.n4{grid-template-columns:repeat(2,1fr);max-width:1100px}
-.pager{display:flex;align-items:center;gap:12px;font-size:13px;color:#a1a1a6}
-.pager button{width:32px;height:32px;border-radius:50%;border:0;background:#26272b;color:#fff;cursor:pointer;font-size:16px}
+.sound-bar{position:absolute;z-index:6;top:14px;left:50%;transform:translateX(-50%);display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:99px;border:0;background:#fff;color:#202124;font-size:13px;font-weight:600;cursor:pointer;box-shadow:0 6px 24px rgba(0,0,0,.4)}
+.self-banner{position:absolute;z-index:5;top:14px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:6px 6px 6px 14px;border-radius:99px;background:#2d2f33;box-shadow:0 6px 24px rgba(0,0,0,.4);font-size:13px;white-space:nowrap;max-width:calc(100% - 20px)}
+.self-banner .dot{width:8px;height:8px;border-radius:50%;background:#34a853;flex-shrink:0}
+.self-banner b{font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.self-banner .stop{padding:7px 14px;border-radius:99px;border:0;background:#ea4335;color:#fff;font-size:12px;font-weight:600;cursor:pointer}
+.self-banner .close{width:30px;height:30px;border-radius:50%;border:0;background:transparent;color:#9aa0a6;cursor:pointer;display:grid;place-items:center}
+.self-banner .close:hover{background:#3c4043;color:#fff}
+.body{flex:1;min-height:0;display:flex;gap:12px;padding:12px 12px 4px;position:relative}
+.stage{flex:1;min-width:0;min-height:0;display:flex;position:relative}
+.gallery{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.grid{display:flex;flex-wrap:wrap;justify-content:center;align-content:center}
+.cell{flex-shrink:0}
+.pager{display:flex;align-items:center;gap:12px;font-size:13px;color:#9aa0a6;height:44px}
+.pager button{width:30px;height:30px;border-radius:50%;border:0;background:#3c4043;color:#fff;cursor:pointer;font-size:16px}
 .pager button:disabled{opacity:.35;cursor:default}
-.pres{flex:1;min-width:0;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 248px;gap:10px}
+.duo{flex:1;min-width:0;min-height:0;position:relative;display:flex}
+.duo>.main-tile{flex:1;min-width:0}
+.main-tile{display:flex}
+.main-tile>.tile,.main-tile>:first-child{flex:1}
+.clickable{cursor:pointer}
+.pip{cursor:pointer;transition:transform .15s}
+.pip:hover{transform:scale(1.03)}
+.strip .clickable{border-radius:12px}
+.cell.clickable:hover{filter:brightness(1.08)}
+.pip{position:absolute;right:12px;bottom:12px;width:min(26%,220px);min-width:104px;aspect-ratio:16/9;border-radius:10px;overflow:hidden;box-shadow:0 6px 20px rgba(0,0,0,.5)}
+.pres{flex:1;min-width:0;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 224px;gap:10px}
 .pres.solo{grid-template-columns:minmax(0,1fr)}
 .pres-main{position:relative;min-width:0;min-height:0;display:flex}
 .pres-main>:first-child{flex:1}
-.pres-bar{position:absolute;left:12px;right:12px;bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:10px;pointer-events:none}
+.pres-bar{position:absolute;left:12px;right:12px;top:12px;display:flex;align-items:center;justify-content:space-between;gap:10px;pointer-events:none}
 .pres-bar>*{pointer-events:auto}
-.who{padding:6px 12px;border-radius:99px;background:rgba(0,0,0,.62);font-size:12px;backdrop-filter:blur(8px)}
-.toggle{padding:7px 14px;border-radius:99px;border:0;background:rgba(0,0,0,.62);color:#fff;font-size:12px;font-weight:600;cursor:pointer;backdrop-filter:blur(8px)}
-.toggle:hover{background:rgba(0,0,0,.8)}
-.self-share{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;border-radius:14px;background:linear-gradient(160deg,#10343c,#0b1d22);border:1px solid #1d4a55;color:#9bf0ff}
-.self-share b{color:#fff;font-size:16px}
+.who{display:inline-flex;align-items:center;gap:8px;padding:5px 5px 5px 14px;border-radius:99px;background:rgba(32,33,36,.82);font-size:13px;backdrop-filter:blur(8px);min-width:0}
+.who-x{width:26px;height:26px;border-radius:50%;border:0;background:transparent;color:#bdc1c6;cursor:pointer;display:grid;place-items:center;flex-shrink:0}
+.who-x:hover{background:rgba(255,255,255,.14);color:#fff}
+.toggle{display:inline-flex;align-items:center;gap:7px;padding:8px 14px;border-radius:99px;border:0;background:rgba(32,33,36,.82);color:#fff;font-size:12px;font-weight:600;cursor:pointer;backdrop-filter:blur(8px);white-space:nowrap}
+.toggle:hover{background:rgba(60,64,67,.95)}
+.people-fab{position:absolute;top:12px;right:12px;width:38px;height:38px;border-radius:50%;border:0;background:rgba(32,33,36,.7);color:#fff;cursor:pointer;display:grid;place-items:center;opacity:.55;transition:opacity .15s}
+.people-fab:hover{opacity:1}
+.fade-enter-active,.fade-leave-active{transition:opacity .25s}
+.fade-enter-from,.fade-leave-to{opacity:0}
 .strip{display:flex;flex-direction:column;gap:8px;overflow-y:auto;min-height:0}
 .strip>*{flex-shrink:0}
-.more-chip{align-self:center;padding:6px 14px;border-radius:99px;background:#26272b;font-size:12px;color:#a1a1a6}
-.side{width:320px;flex-shrink:0;background:#17181b;border:1px solid #26272b;border-radius:16px;padding:14px;display:flex;flex-direction:column;min-height:0}
-.side-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
-.side-head h3{margin:0;font-size:14px;font-weight:700}
-.x{background:none;border:0;color:#a1a1a6;font-size:22px;cursor:pointer;line-height:1}
-.people{list-style:none;margin:0;padding:0;display:grid;gap:8px;overflow:auto}
-.people li{display:flex;align-items:center;gap:8px;font-size:13px}
-.ava{width:30px;height:30px;border-radius:50%;background:var(--teal);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;flex-shrink:0}
+.more-chip{align-self:center;padding:6px 14px;border-radius:99px;background:#3c4043;font-size:12px;color:#bdc1c6}
+.scrim{display:none}
+.side{width:340px;flex-shrink:0;background:#2d2f33;border-radius:16px;padding:16px 14px 14px;display:flex;flex-direction:column;min-height:0;box-shadow:0 4px 24px rgba(0,0,0,.28)}
+.side-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;padding:0 4px}
+.side-head h3{margin:0;font-size:16px;font-weight:600}
+.x{width:34px;height:34px;border-radius:50%;background:none;border:0;color:#bdc1c6;cursor:pointer;display:grid;place-items:center}
+.x:hover{background:#3c4043;color:#fff}
+.people{list-style:none;margin:0;padding:0;display:grid;gap:2px;overflow:auto;align-content:start;flex:1;min-height:0}
+.people li{display:flex;align-items:center;gap:10px;font-size:14px;padding:6px 4px;border-radius:10px}
+.people li:hover{background:rgba(255,255,255,.05)}
+.ava{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:14px;flex-shrink:0;color:#fff}
 .pname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pname em{color:#a1a1a6;font-style:normal}
-.mini{padding:4px 9px;border-radius:8px;border:0;background:#2c2c2e;color:#fff;font-size:12px;cursor:pointer}
-.mini.danger{background:#7f1d1d}
-.mini.wide{width:100%;margin-top:10px;padding:8px}
-.chat-list{flex:1;min-height:0;overflow:auto;display:grid;gap:8px;align-content:start;margin-bottom:10px}
-.chat-empty{font-size:13px;color:#a1a1a6;margin:0}
-.msg{display:grid;gap:2px;font-size:13px;background:#26272b;padding:7px 11px;border-radius:12px;word-break:break-word}
-.msg.own{background:rgba(var(--teal-rgb),.28)}
-.msg b{font-size:11px;color:#a1a1a6;font-weight:600}
-.chat-form{display:flex;gap:6px}
-.chat-form input{flex:1;min-width:0;padding:10px 12px;border-radius:12px;border:0;background:#26272b;color:#fff;font-size:13px}
-.send{width:40px;border-radius:12px;border:0;background:var(--teal);color:#fff;cursor:pointer;font-size:16px}
-.send:disabled{opacity:.4;cursor:default}
-.bar{display:flex;justify-content:center;align-items:stretch;flex-wrap:wrap;gap:8px;padding:14px 14px calc(14px + env(safe-area-inset-bottom,0px))}
-.ctl{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-width:76px;padding:10px 12px;border-radius:14px;border:0;background:transparent;color:#e5e5ea;font-size:12px;font-weight:500;cursor:pointer;transition:background .15s}
-.ctl:hover{background:#1f2023}
-.ctl.off{color:#f87171}
-.ctl.on{background:rgba(var(--teal-rgb),.22);color:#5ee0f0}
-.ctl:disabled{opacity:.35;cursor:default}
-.ctl .emoji{font-size:20px;line-height:22px}
-.ctl.leave{background:#dc2626;color:#fff;min-width:84px}
-.ctl.leave:hover{background:#b91c1c}
-.ctl.end{flex-direction:row;align-self:center;color:#f87171;font-size:12px;min-width:0}
-.badge{position:absolute;top:4px;right:8px;font-style:normal;padding:1px 6px;border-radius:99px;background:var(--teal);color:#fff;font-size:10px;font-weight:700}
+.pname em{color:#9aa0a6;font-style:normal}
+.state-ico{color:#9aa0a6;display:grid}
+.state-ico .muted{color:#f28b82}
+.mini{padding:5px 10px;border-radius:8px;border:0;background:#3c4043;color:#fff;font-size:12px;cursor:pointer}
+.mini.danger{background:#8b2c25}
+.mini.wide{width:100%;margin-top:10px;padding:10px}
+.chat-list{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:2px 4px;margin-bottom:10px}
+.chat-empty{font-size:13px;color:#9aa0a6;margin:auto;text-align:center;max-width:220px;line-height:1.5}
+.msg{display:grid;gap:3px;font-size:14px;line-height:1.4;word-break:break-word;max-width:88%;align-self:flex-start;background:#3c4043;padding:8px 12px;border-radius:4px 14px 14px 14px}
+.msg.own{align-self:flex-end;background:rgba(var(--teal-rgb),.32);border-radius:14px 4px 14px 14px}
+.msg-meta{display:flex;gap:8px;align-items:baseline}
+.msg-meta b{font-size:12px;color:#bdc1c6;font-weight:600}
+.msg-meta time{font-size:11px;color:#80868b}
+.chat-form{display:flex;gap:8px;align-items:center;background:#202124;border-radius:99px;padding:4px 4px 4px 14px}
+.chat-form input{flex:1;min-width:0;padding:8px 0;border:0;background:transparent;color:#fff;font-size:14px;outline:none}
+.send{width:36px;height:36px;border-radius:50%;border:0;background:var(--teal);color:#fff;cursor:pointer;display:grid;place-items:center;flex-shrink:0}
+.send:disabled{background:#3c4043;color:#80868b;cursor:default}
+.bar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;padding:12px 18px calc(12px + env(safe-area-inset-bottom,0px))}
+.bar-left{display:flex;align-items:center;gap:12px;min-width:0;font-size:14px}
+.bar-time{font-variant-numeric:tabular-nums;color:#e8eaed;flex-shrink:0}
+.bar-title{color:#9aa0a6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-left:12px;border-left:1px solid #3c4043}
+.bar-mid{display:flex;align-items:center;gap:10px}
+.bar-right{display:flex;align-items:center;justify-content:flex-end;gap:6px}
+.rb{position:relative;width:48px;height:48px;border-radius:50%;border:0;background:#3c4043;color:#e8eaed;display:grid;place-items:center;cursor:pointer;flex-shrink:0;transition:background .15s,transform .1s,border-radius .2s}
+.rb:hover{background:#4a4e52}
+.rb:active{transform:scale(.94)}
+.rb.off{background:#ea4335;color:#fff}
+.rb.off:hover{background:#d93025}
+.rb.on{background:#a8e6f0;color:#0b3a42}
+.rb.flat{background:transparent;width:auto;min-width:48px;border-radius:24px;display:flex;gap:6px;align-items:center;justify-content:center;padding:0 12px}
+.rb.flat:hover{background:#3c4043}
+.rb.flat.on{background:#a8e6f0;color:#0b3a42}
+.rb:disabled{opacity:.4;cursor:default}
+.rb.leave{width:64px;border-radius:24px;background:#ea4335;color:#fff}
+.rb.leave:hover{background:#d93025}
+.cnt{font-size:13px;font-weight:600}
+.badge{position:absolute;top:2px;right:2px;min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:var(--teal);color:#fff;font-size:10px;font-weight:700;font-style:normal;display:grid;place-items:center;box-shadow:0 0 0 2px #202124}
+.mob-only{display:none}
+.leave-wrap{position:relative}
+.leave-menu{position:absolute;bottom:58px;left:50%;transform:translateX(-50%);min-width:210px;background:#2d2f33;border-radius:14px;padding:6px;box-shadow:0 10px 32px rgba(0,0,0,.5);display:grid;gap:2px;z-index:8}
+.leave-menu button{padding:12px 14px;border-radius:10px;border:0;background:transparent;color:#e8eaed;font-size:14px;text-align:left;cursor:pointer}
+.leave-menu button:hover{background:#3c4043}
+.leave-menu .danger{color:#f28b82}
 .audio-box{display:none}
 @media (max-width:760px){
-  .pres,.pres.solo{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}
+  .top{display:flex}
+  .body{padding:0 6px;gap:0}
+  .pres,.pres.solo{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto;gap:6px}
   .strip{flex-direction:row;overflow-x:auto;overflow-y:hidden}
-  .strip>*{width:132px}
-  .side{position:absolute;right:10px;left:10px;top:56px;bottom:96px;width:auto;z-index:3}
-  .grid,.grid.n2,.grid.n3,.grid.n4{grid-template-columns:1fr 1fr}
-  .ctl{min-width:58px;padding:8px 6px;font-size:10px}
-  .ctl svg{width:20px;height:20px}
+  .strip>*{width:112px}
+  .pres-bar{top:8px;left:8px;right:8px}
+  .toggle{padding:8px 10px;font-size:0;gap:0}
+  .toggle :deep(svg){width:17px;height:17px}
+  .who{font-size:12px}
+  .scrim{display:block;position:absolute;inset:0;background:rgba(0,0,0,.45);z-index:6}
+  .side{position:absolute;left:0;right:0;bottom:0;width:auto;height:72%;max-height:calc(100% - 20px);border-radius:20px 20px 0 0;z-index:7;animation:sheet .25s ease}
+  @keyframes sheet{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+  .bar{grid-template-columns:1fr;padding:10px 8px calc(10px + env(safe-area-inset-bottom,0px))}
+  .bar-left,.bar-right{display:none}
+  .bar-mid{justify-content:center;gap:8px}
+  .rb{width:46px;height:46px}
+  .rb.leave{width:58px}
+  .mob-only{display:grid}
+  .pip{width:96px;min-width:0;aspect-ratio:3/4;right:8px;bottom:8px}
+  .self-banner{top:48px}
+  .sound-bar{top:48px}
 }
+@media (max-width:520px){.share-btn{display:none}}
+@media (max-width:370px){
+  .bar-mid{gap:5px}
+  .rb{width:42px;height:42px}
+  .rb.leave{width:52px}
+}
+@media (prefers-reduced-motion:reduce){.side{animation:none}.fade-enter-active,.fade-leave-active{transition:none}}
 </style>

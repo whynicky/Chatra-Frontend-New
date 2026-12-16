@@ -1,10 +1,10 @@
 <template>
-  <div class="tile" :class="{ speaking: participant.isSpeaking && source === 'camera', screen: source === 'screen', fill }">
-    <video ref="videoEl" autoplay playsinline muted :class="{ hidden: !hasVideo }" />
+  <div class="tile" :class="{ speaking: participant.isSpeaking && source === 'camera', screen: source === 'screen', fill, compact }" :style="{ '--hue': hue }">
+    <video ref="videoEl" autoplay playsinline muted :class="{ hidden: !hasVideo, mirror: participant.isLocal && source === 'camera' }" />
     <div v-if="!hasVideo" class="avatar">{{ initials }}</div>
     <div v-if="hand" class="hand">✋</div>
     <div class="label">
-      <svg v-if="source === 'camera' && !micOn" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="1" y1="1" x2="23" y2="23"/><path d="M9 9v3a3 3 0 005.12 2.12M15 9.34V4a3 3 0 00-5.94-.6"/><path d="M17 16.95A7 7 0 015 12v-2m14 0v2a7 7 0 01-.11 1.23"/></svg>
+      <ConfIcon v-if="source === 'camera' && !micOn" name="mic-off" :size="13" class="mic-off" />
       <span>{{ participant.name || participant.identity }}<template v-if="participant.isLocal"> ({{ youLabel }})</template></span>
     </div>
   </div>
@@ -13,6 +13,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onBeforeUnmount, nextTick } from 'vue'
 import { Track, type Participant } from 'livekit-client'
+import ConfIcon from '~/components/conference/ConfIcon.vue'
 
 const props = defineProps<{
   participant: Participant
@@ -21,8 +22,10 @@ const props = defineProps<{
   tick: number
   youLabel: string
   hand?: boolean
-  /** Растянуть на всю доступную область (демонстрация экрана). */
+  /** Растянуть на всю доступную область (размер задаёт родитель). */
   fill?: boolean
+  /** Маленькая плитка (лента, превью себя): мельче подписи. */
+  compact?: boolean
 }>()
 
 const videoEl = ref<HTMLVideoElement | null>(null)
@@ -32,6 +35,14 @@ let attached: Track | null = null
 
 const initials = computed(() =>
   (props.participant.name || props.participant.identity || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]?.toUpperCase()).join('') || '?')
+
+// Цвет аватара зависит от имени — плитки без камеры различаются, как в Meet.
+const hue = computed(() => {
+  const s = props.participant.identity || ''
+  let h = 0
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360
+  return h
+})
 
 const sync = async () => {
   await nextTick()
@@ -49,14 +60,18 @@ onBeforeUnmount(() => { if (attached && videoEl.value) attached.detach(videoEl.v
 </script>
 
 <style scoped>
-.tile{position:relative;background:#1c1c1e;border-radius:14px;overflow:hidden;aspect-ratio:16/9;display:flex;align-items:center;justify-content:center;outline:2px solid transparent;transition:outline-color .15s}
+.tile{position:relative;background:#202124;border-radius:12px;overflow:hidden;aspect-ratio:16/9;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 0 0 0 transparent;transition:box-shadow .18s}
 .tile.fill{aspect-ratio:auto;width:100%;height:100%}
-.tile.speaking{outline-color:var(--teal)}
+.tile.speaking{box-shadow:inset 0 0 0 3px var(--teal)}
 .tile video{width:100%;height:100%;object-fit:cover}
+.tile video.mirror{transform:scaleX(-1)}
 .tile.screen video{object-fit:contain;background:#000}
 .tile video.hidden{display:none}
-.avatar{width:25%;aspect-ratio:1;max-width:84px;border-radius:50%;background:var(--teal);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:clamp(16px,3vw,28px)}
-.hand{position:absolute;top:8px;right:8px;font-size:20px;background:rgba(0,0,0,.55);border-radius:99px;padding:2px 8px}
-.label{position:absolute;left:8px;bottom:8px;display:flex;align-items:center;gap:6px;padding:3px 9px;border-radius:99px;background:rgba(0,0,0,.55);color:#fff;font-size:12px;max-width:calc(100% - 16px)}
+.avatar{width:min(32%,96px);aspect-ratio:1;border-radius:50%;background:hsl(var(--hue) 38% 38%);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:clamp(14px,2.6vw,30px)}
+.compact .avatar{width:min(42%,44px);font-size:15px}
+.hand{position:absolute;top:8px;left:8px;font-size:16px;line-height:1;background:#fff;color:#000;border-radius:99px;padding:5px 7px;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.label{position:absolute;left:8px;bottom:8px;display:flex;align-items:center;gap:6px;padding:3px 9px;border-radius:6px;background:rgba(0,0,0,.55);color:#fff;font-size:12px;font-weight:500;max-width:calc(100% - 16px)}
+.compact .label{left:5px;bottom:5px;font-size:11px;padding:2px 6px}
+.mic-off{color:#f28b82;flex-shrink:0}
 .label span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style>
