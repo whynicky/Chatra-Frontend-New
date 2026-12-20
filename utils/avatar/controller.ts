@@ -58,7 +58,7 @@ const browserClock: LessonClock = {
 
 const PLAYBACK_MARGIN_MS = 1200;
 const REPLY_TIMEOUT_MS = 32_000;
-const QUESTION_SILENCE_MS = 720;
+const QUESTION_SILENCE_MS = 1100;
 
 export class LessonController {
   private view = INITIAL_VIEW;
@@ -75,6 +75,8 @@ export class LessonController {
   private recoveryNeeded = false;
   private questionEndedAt?: number;
   private questionTimer?: Timer;
+  private voiceFallbackTimer?: Timer;
+  private voiceTranscript = '';
   private sessionTimer?: Timer;
   private turnTimer?: Timer;
   private drainTimer?: Timer;
@@ -85,6 +87,7 @@ export class LessonController {
     private script: LessonScript,
     private clock: LessonClock = browserClock,
     private saveQuestion?: (record: QuestionRecord) => void,
+    private pauseAfterTextQuestion = false,
   ) {}
 
   private update(patch: Partial<LessonView>) {
@@ -115,7 +118,24 @@ export class LessonController {
     void this.open(0, "lecture");
   }
 
-  private async open(slideIndex: number, mode: "lecture" | "resume") {
+  startQuestion(slideIndex: number, value: string) {
+    const question = value.trim().slice(0, 500);
+    if (!question || !["idle", "error", "completed"].includes(this.view.status)) return false;
+    this.sessionDeadline = this.clock.now() + SESSION_MAX_SECONDS * 1000;
+    void this.open(Math.max(0, Math.min(slideIndex, this.script.slides.length - 1)), "question", question);
+    return true;
+  }
+
+  startQuestionSession(slideIndex: number) {
+    if (!['idle', 'error', 'completed'].includes(this.view.status)) return false;
+    this.voiceTranscript = '';
+    this.clock.clear(this.voiceFallbackTimer);
+    this.sessionDeadline = this.clock.now() + SESSION_MAX_SECONDS * 1000;
+    void this.open(Math.max(0, Math.min(slideIndex, this.script.slides.length - 1)), 'questionSession');
+    return true;
+  }
+
+  private async open(slideIndex: number, mode: "lecture" | "resume" | "question" | "questionSession", question?: string) {
     const sessionId = ++this.sessionId;
     const current = () => this.sessionId === sessionId;
     this.update({ ...INITIAL_VIEW, status: "connecting", slideIndex });
@@ -136,7 +156,13 @@ export class LessonController {
       const model = await connection.open();
       if (!current()) return;
       this.log("connected", { model });
-      this.sendText(mode);
+      if (mode === "questionSession") {
+        this.connection.sendText(lessonMessage(this.script, this.view.slideIndex, 'questionReady'));
+        this.update({ status: 'lecturing', note: '', caption: '', canContinue: false });
+        this.askVoice();
+      }
+      else if (mode === "question") this.sendText("textQuestion", question);
+      else this.sendText(mode);
     } catch (error) {
       if (current()) this.fail(error instanceof Error ? error.message : "Не удалось подключить преподавателя.");
     }
@@ -159,6 +185,7 @@ export class LessonController {
     this.clock.clear(this.turnTimer);
     this.clock.clear(this.drainTimer);
     this.clock.clear(this.questionTimer);
+    this.clock.clear(this.voiceFallbackTimer);
     this.turn = this.question = undefined;
     this.voiceRecord = undefined;
     this.queuedText = undefined;
@@ -222,7 +249,7 @@ export class LessonController {
   }
 
   askVoice() {
-    if (this.view.status !== "lecturing") return;
+    if (!['lecturing', 'paused'].includes(this.view.status)) return;
     this.guard(() => {
       this.discardTurn();
       this.question = { preRoll: [], voicedFrames: 0, lastVoiceAt: 0, started: false };
@@ -251,6 +278,7 @@ export class LessonController {
         this.voiceRecord.ended = true;
         this.saveVoiceRecord();
       }
+      this.armVoiceFallback();
     });
   }
 
@@ -336,7 +364,9 @@ export class LessonController {
     if (input && voice && !voice.finished) {
       voice.record.text = (voice.record.text + (input.text ?? "")).slice(0, 4000);
       voice.finished = input.finished === true;
+      this.voiceTranscript = voice.record.text.trim();
       this.saveVoiceRecord();
+      if (voice.ended && voice.finished) this.armVoiceFallback();
     }
     const turn = this.turn;
     if (!turn || turn.complete) return;
@@ -418,6 +448,7 @@ export class LessonController {
 
   private recordAudio(turn: Turn, duration: number) {
     if (!duration) return;
+    if (turn.mode === "voiceQuestion") this.clock.clear(this.voiceFallbackTimer);
     turn.audioUntil = Math.max(this.clock.now(), turn.audioUntil) + duration;
     if (turn.sentAudio) return;
     turn.sentAudio = true;
@@ -427,6 +458,22 @@ export class LessonController {
         this.log("voice answer first PCM", { latencyMs: Math.round(this.clock.now() - this.questionEndedAt) });
       }
     }
+  }
+
+  private armVoiceFallback() {
+    this.clock.clear(this.voiceFallbackTimer);
+    if (!this.voiceTranscript) return;
+    this.voiceFallbackTimer = this.clock.set(() => {
+      const text = this.voiceTranscript.trim();
+      const unansweredVoiceTurn = this.turn?.mode === "voiceQuestion" && !this.turn.sentAudio;
+      const endedWithoutAnswer = !this.turn && this.view.status === "paused";
+      if (!text || (!unansweredVoiceTurn && !endedWithoutAnswer)) return;
+      const slideIndex = this.view.slideIndex;
+      this.log("voice answer fallback to recognized question text");
+      this.voiceTranscript = "";
+      this.cleanup();
+      void this.open(slideIndex, "question", text);
+    }, 6_000);
   }
 
   private playback(speaking: boolean) {
@@ -452,7 +499,9 @@ export class LessonController {
     }
     this.turn = undefined;
     if (turn.mode === "voiceQuestion" || turn.mode === "textQuestion") {
-      this.sendText("resume");
+      if (this.pauseAfterTextQuestion) {
+        this.update({ status: "paused", canContinue: true, note: "Ответ готов. Можно задать ещё вопрос или вернуться к записи." });
+      } else this.sendText("resume");
     } else if (this.view.slideIndex < this.script.slides.length - 1) {
       this.update({ slideIndex: this.view.slideIndex + 1 });
       this.sendText("lecture");

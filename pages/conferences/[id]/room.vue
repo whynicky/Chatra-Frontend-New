@@ -12,11 +12,11 @@
         <span class="timer"><i></i>{{ elapsed }}</span>
       </header>
 
-      <button v-if="soundBlocked" class="sound-bar" @click="enableSound">
+      <button v-if="soundBlocked && (!avatarLesson || qaSession)" class="sound-bar" @click="enableSound">
         <ConfIcon name="volume" :size="18" />{{ t('conf.enable_sound') }}
       </button>
 
-      <div v-if="screenOn && !selfBannerHidden" class="self-banner">
+      <div v-if="!avatarLesson && screenOn && !selfBannerHidden" class="self-banner">
         <span class="dot"></span><b>{{ t('conf.you_share') }}</b>
         <button class="stop" @click="toggleScreen">{{ t('conf.stop_share') }}</button>
         <button class="close" :aria-label="t('conf.hide')" @click="selfBannerHidden = true"><ConfIcon name="x" :size="16" /></button>
@@ -24,8 +24,11 @@
 
       <div class="body">
         <div ref="stageEl" class="stage" @pointermove="pokeWho" @pointerdown="pokeWho">
+          <ConferenceAvatarQuestion v-if="avatarLesson && qaSession && qaSession.askerIdentity === localIdentity" :lesson="avatarLesson" :slide-index="qaSession.slideIndex" @close="finishQa" @question="onQaQuestion" @state="onQaState" @media="publishQaMedia" />
+          <ConferenceAvatarQuestionAudience v-else-if="avatarLesson && qaSession" :lesson="avatarLesson" :slide-index="qaSession.slideIndex" :asker-name="qaSession.askerName" :question="qaSession.question" :caption="qaSession.caption" :status="qaSession.status" :video-track="qaRemoteVideoTrack" />
+          <ConferenceAvatarStream v-else-if="avatarLesson" :lesson="avatarLesson" :controller="lectureController" :auto-start-at="lectureAutoStartAt" :incoming="lectureSync" @change="onLectureChange" @progress="lectureIndex = $event" />
           <!-- Демонстрация экрана: экран крупно, лица — лентой (её можно скрыть). -->
-          <div v-if="presenter" :class="['pres', { solo: peopleHidden }]">
+          <div v-else-if="presenter" :class="['pres', { solo: peopleHidden }]">
             <div class="pres-main">
               <ConferenceTile :participant="presenter" source="screen" :tick="tick" :you-label="t('conf.you')" fill />
               <transition name="fade">
@@ -87,10 +90,10 @@
           </div>
         </div>
 
-        <div v-if="panel" class="scrim" @click="panel = null"></div>
-        <aside v-if="panel" class="side" @click.stop>
+        <div v-if="panel && !avatarLesson" class="scrim" @click="panel = null"></div>
+        <aside v-if="panel && !avatarLesson" class="side" @click.stop>
           <div class="side-head">
-            <h3>{{ panel === 'people' ? `${t('conf.people')} (${participants.length})` : t('conf.chat') }}</h3>
+            <h3>{{ panel === 'people' ? `${t('conf.people')} (${participants.length})` : avatarLesson ? t('conf.live_questions') : t('conf.chat') }}</h3>
             <button class="x" :aria-label="t('conf.hide')" @click="panel = null"><ConfIcon name="x" :size="20" /></button>
           </div>
           <template v-if="panel === 'people'">
@@ -121,39 +124,42 @@
               </div>
             </div>
             <form class="chat-form" @submit.prevent="sendChat">
-              <input v-model="draft" maxlength="500" :placeholder="t('conf.chat_placeholder')" />
+              <input v-model="draft" maxlength="500" :placeholder="avatarLesson ? t(isHost ? 'conf.answer_placeholder' : 'conf.question_placeholder') : t('conf.chat_placeholder')" />
               <button class="send" :disabled="!draft.trim()" aria-label="send"><ConfIcon name="send" :size="18" /></button>
             </form>
           </template>
         </aside>
       </div>
 
-      <footer class="bar">
+      <footer :class="['bar', { 'avatar-only': !!avatarLesson }]">
         <div class="bar-left"><span class="bar-time">{{ elapsed }}</span><span class="bar-title">{{ title }}</span></div>
         <div class="bar-mid">
-          <button :class="['rb', { off: !micOn }]" :title="t('conf.mic')" :aria-label="t('conf.mic')" @click="toggleMic"><ConfIcon :name="micOn ? 'mic' : 'mic-off'" /></button>
-          <button :class="['rb', { off: !camOn }]" :disabled="!canVideo" :title="t('conf.cam')" :aria-label="t('conf.cam')" @click="toggleCam"><ConfIcon :name="camOn ? 'video' : 'video-off'" /></button>
-          <button v-if="canShareUi" :class="['rb', 'share-btn', { on: screenOn }]" :title="t('conf.screen')" :aria-label="t('conf.screen')" @click="toggleScreen"><ConfIcon name="screen" /></button>
-          <button :class="['rb', { on: handUp }]" :title="t('conf.hand')" :aria-label="t('conf.hand')" @click="toggleHand"><ConfIcon name="hand" /></button>
-          <button class="rb mob-only" :class="{ on: panel === 'people' }" :title="t('conf.people')" :aria-label="t('conf.people')" @click="togglePanel('people')">
-            <ConfIcon name="users" /><em v-if="hands.size" class="badge">{{ hands.size }}</em>
-          </button>
-          <button class="rb mob-only" :class="{ on: panel === 'chat' }" :title="t('conf.chat')" :aria-label="t('conf.chat')" @click="togglePanel('chat')">
-            <ConfIcon name="chat" /><em v-if="unreadChat" class="badge">{{ unreadChat }}</em>
-          </button>
+          <template v-if="!avatarLesson">
+            <button :class="['rb', { off: !micOn }]" :title="t('conf.mic')" :aria-label="t('conf.mic')" @click="toggleMic"><ConfIcon :name="micOn ? 'mic' : 'mic-off'" /></button>
+            <button :class="['rb', { off: !camOn }]" :disabled="!canVideo" :title="t('conf.cam')" :aria-label="t('conf.cam')" @click="toggleCam"><ConfIcon :name="camOn ? 'video' : 'video-off'" /></button>
+            <button v-if="canShareUi" :class="['rb', 'share-btn', { on: screenOn }]" :title="t('conf.screen')" :aria-label="t('conf.screen')" @click="toggleScreen"><ConfIcon name="screen" /></button>
+            <button :class="['rb', { on: handUp }]" :title="t('conf.hand')" :aria-label="t('conf.hand')" @click="toggleHand"><ConfIcon name="hand" /></button>
+            <button class="rb mob-only" :class="{ on: panel === 'people' }" :title="t('conf.people')" :aria-label="t('conf.people')" @click="togglePanel('people')">
+              <ConfIcon name="users" /><em v-if="hands.size" class="badge">{{ hands.size }}</em>
+            </button>
+            <button class="rb mob-only" :class="{ on: panel === 'chat' }" :title="t('conf.chat')" :aria-label="t('conf.chat')" @click="togglePanel('chat')">
+              <ConfIcon name="chat" /><em v-if="unreadChat" class="badge">{{ unreadChat }}</em>
+            </button>
+          </template>
+          <button v-if="avatarLesson && !qaSession" class="rb qa-launch" @click="requestQa"><ConfIcon name="chat" :size="17" /><span>{{ t('conf.ask_avatar') }}</span></button>
           <div class="leave-wrap" @click.stop>
-            <button class="rb leave" :title="t('conf.leave')" :aria-label="t('conf.leave')" @click="isHost ? (leaveMenu = !leaveMenu) : leave()"><ConfIcon name="hangup" /></button>
+            <button class="rb leave" :title="t('conf.leave')" :aria-label="t('conf.leave')" @click="isHost ? (leaveMenu = !leaveMenu) : leave()"><ConfIcon name="hangup" /><span v-if="avatarLesson">{{ t('conf.leave') }}</span></button>
             <div v-if="leaveMenu" class="leave-menu">
               <button @click="leave">{{ t('conf.leave') }}</button>
               <button class="danger" @click="endForAll">{{ t('conf.end') }}</button>
             </div>
           </div>
         </div>
-        <div class="bar-right">
+        <div v-if="!avatarLesson" class="bar-right">
           <button :class="['rb flat', { on: panel === 'people' }]" :title="t('conf.people')" :aria-label="t('conf.people')" @click="togglePanel('people')">
             <ConfIcon name="users" /><span class="cnt">{{ participants.length }}</span><em v-if="hands.size" class="badge">{{ hands.size }}</em>
           </button>
-          <button :class="['rb flat', { on: panel === 'chat' }]" :title="t('conf.chat')" :aria-label="t('conf.chat')" @click="togglePanel('chat')">
+          <button :class="['rb flat', { on: panel === 'chat' }]" :title="t(avatarLesson ? 'conf.live_questions' : 'conf.chat')" :aria-label="t(avatarLesson ? 'conf.live_questions' : 'conf.chat')" @click="togglePanel('chat')">
             <ConfIcon name="chat" /><em v-if="unreadChat" class="badge">{{ unreadChat }}</em>
           </button>
         </div>
@@ -171,6 +177,7 @@ import { useI18n } from '~/composables/useI18n'
 import { useToast } from '~/composables/useToast'
 import { useAuthStore } from '~/stores/auth.store'
 import { useConferencesSvc, formatDuration, parseServerDate } from '~/services/conferences'
+import { useAvatarLessonsSvc, type AvatarLesson, type LectureSyncState } from '~/services/avatarLessons'
 
 definePageMeta({ layout: 'default' })
 const route = useRoute()
@@ -178,8 +185,21 @@ const router = useRouter()
 const { t } = useI18n()
 const toast = useToast()
 const svc = useConferencesSvc()
+const avatarSvc = useAvatarLessonsSvc()
 const authUserId = () => useAuthStore().user?.id
 const apiBase = useRuntimeConfig().public.apiBase as string
+type QaSession = {
+  id: string
+  askerIdentity: string
+  askerName: string
+  slideIndex: number
+  question: string
+  source: 'text' | 'voice' | null
+  status: string
+  caption: string
+  note: string
+  resumeAfter: boolean
+}
 
 // Закрыли вкладку без кнопки «Выйти» — сообщаем серверу, иначе время присутствия тянулось бы до конца конференции.
 const onPageHide = () => {
@@ -196,6 +216,13 @@ const state = ref<'connecting' | 'waiting' | 'ready' | 'ended' | 'error'>('conne
 const errorText = ref('')
 const title = ref('')
 const classId = ref<number | null>(null)
+const avatarLesson = ref<AvatarLesson | null>(null)
+const lectureSync = ref<LectureSyncState | null>(null)
+const qaSession = ref<QaSession | null>(null)
+const qaRemoteVideoTrack = ref<MediaStreamTrack | null>(null)
+const lectureIndex = ref(0)
+const lectureAutoStartAt = ref<number | null>(null)
+let lastLectureSync: LectureSyncState | null = null
 const mode = ref<'video' | 'practice' | 'audio'>('video')
 const isHost = ref(false)
 const canVideo = ref(true)
@@ -233,6 +260,8 @@ const elapsed = ref('0:00')
 const audioBox = ref<HTMLElement | null>(null)
 
 let room: Room | null = null
+const qaPublishedTracks = new Map<string, MediaStreamTrack>()
+let qaStateTimer: ReturnType<typeof setTimeout> | null = null
 let startedAt = Date.now()
 let clock: ReturnType<typeof setInterval> | null = null
 let leftByUser = false
@@ -241,6 +270,7 @@ const participants = computed<Participant[]>(() => {
   void tick.value
   return room ? [room.localParticipant, ...Array.from(room.remoteParticipants.values())] : []
 })
+const localIdentity = computed(() => { void tick.value; return room?.localParticipant.identity ?? '' })
 
 // Порядок плиток как в Zoom: недавно говорившие первыми, затем с включённым микрофоном, затем с камерой.
 // Внутри группы порядок стабилен (по порядку входа), чтобы плитки не прыгали.
@@ -349,7 +379,7 @@ let msgSeq = 0
 const nowHM = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 
 const sendData = (msg: Record<string, unknown>) =>
-  room?.localParticipant.publishData(enc.encode(JSON.stringify(msg)), { reliable: true, topic: TOPIC }).catch(() => {})
+  room?.localParticipant.publishData(enc.encode(JSON.stringify(msg)), { reliable: true, topic: TOPIC }).catch(() => {}) ?? Promise.resolve()
 
 const scrollChat = async () => { await nextTick(); if (chatList.value) chatList.value.scrollTop = chatList.value.scrollHeight }
 
@@ -372,6 +402,36 @@ const onData = (payload: Uint8Array, p?: Participant, _kind?: unknown, topic?: s
   } else if (m.t === 'lower' && room) {
     // Просьба опустить руку: действует только от ведущего (его токен — roomAdmin).
     if ((m.identity === room.localParticipant.identity || m.identity === '*') && hostIdentities.has(p.identity)) setHand(false)
+  } else if (m.t === 'qa-request' && lectureController.value && !qaSession.value && m.snapshot) {
+    startQaSession(p.identity, p.name || p.identity, m.snapshot)
+  } else if (m.t === 'qa-start' && (p.identity === lectureLeaderIdentity.value || p.identity === previousLectureLeader.value) && m.session && m.lecture) {
+    applyQaStart(m.session as QaSession, m.lecture as LectureSyncState)
+  } else if (m.t === 'qa-question' && qaSession.value?.id === m.id && qaSession.value.askerIdentity === p.identity && typeof m.text === 'string') {
+    qaSession.value = { ...qaSession.value, question: m.text.slice(0, 500), slideIndex: Number.isInteger(m.slideIndex) ? m.slideIndex : qaSession.value.slideIndex, source: m.source === 'voice' ? 'voice' : 'text' }
+  } else if (m.t === 'qa-state' && qaSession.value?.id === m.id && qaSession.value.askerIdentity === p.identity && m.state) {
+    qaSession.value = { ...qaSession.value, status: String(m.state.status || 'answering'), slideIndex: Number.isInteger(m.state.slideIndex) ? m.state.slideIndex : qaSession.value.slideIndex, caption: String(m.state.caption || '').slice(-500), note: String(m.state.note || '') }
+  } else if (m.t === 'qa-end' && qaSession.value?.id === m.id && qaSession.value.askerIdentity === p.identity && m.lecture) {
+    applyQaEnd(m.lecture as LectureSyncState, m.id)
+  } else if (m.t === 'conf-end') {
+    void confirmConferenceEnded()
+  } else if (m.t === 'lecture' && (p.identity === lectureLeaderIdentity.value || p.identity === previousLectureLeader.value || !lastLectureSync) && m.state && Number.isInteger(m.state.index)) {
+    lastLectureSync = m.state as LectureSyncState
+    lectureSync.value = m.state as LectureSyncState
+  }
+}
+
+const confirmConferenceEnded = async () => {
+  // The host broadcasts before deleting the LiveKit room. Confirm against the
+  // API so a stray or delayed data packet cannot end an active conference.
+  for (let attempt = 0; attempt < 6; attempt++) {
+    try {
+      if ((await svc.get(confId.value)).status === 'ended') {
+        state.value = 'ended'
+        await cleanup()
+        return
+      }
+    } catch { /* retry briefly while the host's end request reaches the API */ }
+    await new Promise(resolve => setTimeout(resolve, 250))
   }
 }
 
@@ -398,6 +458,124 @@ const lowerAllHands = () => sendData({ t: 'lower', identity: '*' })
 // «ведущий» для остальных — тот, чей identity совпал с created_by (см. onMounted).
 const hostIdentities = new Set<string>()
 
+// Если преподаватель не вошёл, самый давно подключённый участник ведёт общий плеер.
+const lectureLeaderIdentity = computed(() => {
+  void tick.value
+  const onlineHost = participants.value.find(p => hostIdentities.has(p.identity))
+  if (onlineHost) return onlineHost.identity
+  const oldest = [...participants.value].sort((a, b) => {
+    const ta = a.joinedAt?.getTime() ?? Number.MAX_SAFE_INTEGER
+    const tb = b.joinedAt?.getTime() ?? Number.MAX_SAFE_INTEGER
+    return ta - tb || a.identity.localeCompare(b.identity)
+  })[0]
+  return oldest?.identity ?? null
+})
+const lectureController = computed(() => lectureLeaderIdentity.value === room?.localParticipant.identity)
+const previousLectureLeader = ref<string | null>(null)
+watch(lectureLeaderIdentity, (next, previous) => {
+  if (next !== previous) previousLectureLeader.value = previous ?? null
+})
+
+const onLectureChange = (sync: LectureSyncState) => {
+  lastLectureSync = sync
+  lectureSync.value = sync
+  sendData({ t: 'lecture', state: sync })
+}
+
+const applyQaStart = (session: QaSession, paused: LectureSyncState) => {
+  qaSession.value = { ...session }
+  qaRemoteVideoTrack.value = null
+  lectureIndex.value = paused.index
+  lastLectureSync = paused
+  lectureSync.value = paused
+}
+
+const startQaSession = (askerIdentity: string, askerName: string, snapshot: Partial<LectureSyncState>) => {
+  if (qaSession.value) return
+  const index = Math.max(0, Math.min(Number(snapshot.index) || 0, (avatarLesson.value?.slides.length ?? 1) - 1))
+  const time = Math.max(0, Number(snapshot.time) || 0) + (snapshot.playing ? Math.max(0, Date.now() - (Number(snapshot.sentAt) || Date.now())) / 1000 : 0)
+  const seq = Math.max(lastLectureSync?.seq ?? 0, Number(snapshot.seq) || 0) + 1
+  const paused: LectureSyncState = { index, time, playing: false, ended: !!snapshot.ended, sentAt: Date.now(), seq }
+  const session: QaSession = {
+    id: `${Date.now()}-${askerIdentity}`, askerIdentity, askerName, slideIndex: index,
+    question: '', source: null, status: 'connecting', caption: '', note: '',
+    resumeAfter: !!snapshot.playing && !snapshot.ended,
+  }
+  applyQaStart(session, paused)
+  sendData({ t: 'qa-start', session, lecture: paused })
+}
+
+const requestQa = () => {
+  if (!avatarLesson.value || qaSession.value || !localIdentity.value) return
+  const current = lastLectureSync
+  const snapshot: Partial<LectureSyncState> = current
+    ? { ...current, time: current.time + (current.playing ? Math.max(0, Date.now() - current.sentAt) / 1000 : 0), sentAt: Date.now() }
+    // No playback sync exists until the scheduled start. Preserve the countdown
+    // instead of treating the lecture as already playing after a question.
+    : { index: lectureIndex.value, time: 0, playing: false, sentAt: Date.now(), seq: 0 }
+  const requester = room?.localParticipant
+  if (!requester) return
+  if (lectureController.value) startQaSession(requester.identity, requester.name || requester.identity, snapshot)
+  else sendData({ t: 'qa-request', snapshot })
+}
+
+const onQaQuestion = (payload: { text: string; slideIndex: number; source: 'text' | 'voice' }) => {
+  if (!qaSession.value || qaSession.value.askerIdentity !== localIdentity.value) return
+  qaSession.value = { ...qaSession.value, question: payload.text.slice(0, 500), slideIndex: payload.slideIndex, source: payload.source }
+  sendData({ t: 'qa-question', id: qaSession.value.id, ...payload })
+}
+
+const onQaState = (state: { status: string; slideIndex: number; caption: string; note: string }) => {
+  if (!qaSession.value || qaSession.value.askerIdentity !== localIdentity.value) return
+  qaSession.value = { ...qaSession.value, ...state, caption: state.caption.slice(-500) }
+  if (qaStateTimer) clearTimeout(qaStateTimer)
+  const id = qaSession.value.id
+  qaStateTimer = setTimeout(() => sendData({ t: 'qa-state', id, state }), 160)
+}
+
+const publishQaMedia = async ({ track, name }: { track: MediaStreamTrack; name: string }) => {
+  if (!room || !qaSession.value || qaSession.value.askerIdentity !== localIdentity.value || track.readyState !== 'live' || qaPublishedTracks.has(track.id)) return
+  qaPublishedTracks.set(track.id, track)
+  try {
+    await room.localParticipant.publishTrack(track, { name, source: track.kind === 'video' ? Track.Source.Camera : Track.Source.Microphone })
+  } catch {
+    qaPublishedTracks.delete(track.id)
+    toast.err(t('conf.gemini_error'))
+  }
+}
+
+const unpublishQaMedia = async () => {
+  const tracks = [...qaPublishedTracks.values()]
+  qaPublishedTracks.clear()
+  await Promise.allSettled(tracks.map(track => room?.localParticipant.unpublishTrack(track, false)))
+}
+
+const applyQaEnd = (resumed: LectureSyncState, sessionId?: string) => {
+  if (sessionId && qaSession.value?.id !== sessionId) return
+  qaSession.value = null
+  qaRemoteVideoTrack.value = null
+  lastLectureSync = resumed
+  lectureSync.value = resumed
+  lectureIndex.value = resumed.index
+}
+
+const finishQa = async () => {
+  const session = qaSession.value
+  if (!session || session.askerIdentity !== localIdentity.value) return
+  const paused = lastLectureSync ?? lectureSync.value
+  const resumed: LectureSyncState = {
+    index: paused?.index ?? session.slideIndex,
+    time: paused?.time ?? 0,
+    playing: session.resumeAfter && !paused?.ended,
+    ended: !!paused?.ended,
+    sentAt: Date.now(),
+    seq: (paused?.seq ?? 0) + 1,
+  }
+  await unpublishQaMedia()
+  sendData({ t: 'qa-end', id: session.id, lecture: resumed })
+  applyQaEnd(resumed, session.id)
+}
+
 const initialOf = (p: Participant) => (p.name || p.identity || '?').trim().slice(0, 1).toUpperCase()
 const userIdOf = (p: Participant) => Number(p.identity.replace(/^u/, ''))
 
@@ -407,6 +585,10 @@ onMounted(async () => {
     const res = await svc.join(confId.value)
     title.value = res.conference.title
     classId.value = res.conference.class_id
+    if (res.conference.avatar_lesson_id && res.conference.class_id) {
+      const lessons = await avatarSvc.streamable(res.conference.class_id).catch(() => [])
+      avatarLesson.value = lessons.find(item => item.id === res.conference.avatar_lesson_id) ?? null
+    }
     mode.value = res.conference.mode
     isHost.value = res.is_host
     canVideo.value = res.can_video
@@ -414,6 +596,7 @@ onMounted(async () => {
     hostIdentities.add(`u${res.conference.created_by}`)
     if (res.is_host) hostIdentities.add(`u${authUserId()}`)
     startedAt = parseServerDate(res.conference.started_at)?.getTime() ?? Date.now()
+    lectureAutoStartAt.value = avatarLesson.value ? startedAt + 120_000 : null
 
     room = new Room({ adaptiveStream: true, dynacast: true })
     const ev = RoomEvent
@@ -427,16 +610,34 @@ onMounted(async () => {
       bump()
     })
     room.on(ev.DataReceived, onData as any)
-    room.on(ev.ParticipantConnected, () => { if (handUp.value) sendData({ t: 'hand', up: true }) }) // новичок узнает о поднятой руке
+    room.on(ev.ParticipantConnected, (p: Participant) => {
+      if (handUp.value) sendData({ t: 'hand', up: true })
+      if ((lectureController.value || hostIdentities.has(p.identity)) && lastLectureSync) setTimeout(() => sendData({ t: 'lecture', state: lastLectureSync }), 300)
+      if (lectureController.value && qaSession.value) setTimeout(() => sendData({ t: 'qa-start', session: qaSession.value, lecture: lastLectureSync }), 350)
+    }) // Новичок получает состояние лекции и поднятые руки.
     room.on(ev.ParticipantDisconnected, (p: Participant) => {
       if (hands.value.has(p.identity)) { const n = new Set(hands.value); n.delete(p.identity); hands.value = n }
+      if (qaSession.value?.askerIdentity === p.identity) {
+        const session = qaSession.value
+        const paused = lastLectureSync
+        const resumed: LectureSyncState = { index: paused?.index ?? session.slideIndex, time: paused?.time ?? 0, playing: session.resumeAfter && !paused?.ended, ended: !!paused?.ended, sentAt: Date.now(), seq: (paused?.seq ?? 0) + 1 }
+        if (lectureController.value) sendData({ t: 'qa-end', id: session.id, lecture: resumed })
+        applyQaEnd(resumed, session.id)
+      }
     })
-    room.on(ev.TrackSubscribed, (track: RemoteTrack) => {
+    room.on(ev.TrackSubscribed, (track: RemoteTrack, publication: any, participant: Participant) => {
       if (track.kind === Track.Kind.Audio && audioBox.value) audioBox.value.appendChild(track.attach())
+      if (track.kind === Track.Kind.Video && publication?.trackName === 'avatar-answer-video' && participant.identity === qaSession.value?.askerIdentity) {
+        qaRemoteVideoTrack.value = track.mediaStreamTrack
+      }
       bump()
     })
     room.on(ev.AudioPlaybackStatusChanged, () => { soundBlocked.value = !!room && !room.canPlaybackAudio })
-    room.on(ev.TrackUnsubscribed, (track: RemoteTrack) => { track.detach().forEach(el => el.remove()); bump() })
+    room.on(ev.TrackUnsubscribed, (track: RemoteTrack, publication: any, participant: Participant) => {
+      if (publication?.trackName === 'avatar-answer-video' && participant.identity === qaSession.value?.askerIdentity) qaRemoteVideoTrack.value = null
+      track.detach().forEach(el => el.remove())
+      bump()
+    })
     room.on(ev.Disconnected, (reason?: DisconnectReason) => {
       if (leftByUser) return
       // Удалён ведущим или комната закрыта — показываем понятное сообщение.
@@ -454,7 +655,7 @@ onMounted(async () => {
       resizeObs.observe(stageEl.value)
     }
     // Ведущий входит с микрофоном (и камерой в видеоконференции); студенты — с выключенными.
-    if (isHost.value) {
+    if (isHost.value && !avatarLesson.value) {
       await room.localParticipant.setMicrophoneEnabled(true).catch(() => toast.err(t('conf.media_denied')))
       if (mode.value === 'video') await room.localParticipant.setCameraEnabled(true).catch(() => {})
     }
@@ -496,6 +697,7 @@ const leave = async () => {
 const endForAll = async () => {
   leaveMenu.value = false
   if (!window.confirm(t('conf.finish_confirm'))) return
+  await sendData({ t: 'conf-end' })
   try { await svc.end(confId.value) } catch { toast.err(t('conf.error')); return }
   await cleanup()
   router.push({ path: `/conferences/${confId.value}`, query: { tab: 'people' } })
@@ -605,6 +807,10 @@ button{font-family:inherit}
 .rb:disabled{opacity:.4;cursor:default}
 .rb.leave{width:64px;border-radius:24px;background:#ea4335;color:#fff}
 .rb.leave:hover{background:#d93025}
+.rb.leave span{font-size:12px;font-weight:650}
+.bar.avatar-only .rb.leave{display:flex;width:auto;min-width:112px;align-items:center;justify-content:center;gap:8px;padding:0 16px;border-radius:99px}
+.rb.qa-launch{display:flex;width:auto;min-width:164px;align-items:center;justify-content:center;gap:9px;padding:0 18px;border-radius:24px;background:var(--teal);color:#fff;font-size:13px;font-weight:700}
+.rb.qa-launch:hover{background:var(--teal-h)}
 .cnt{font-size:13px;font-weight:600}
 .badge{position:absolute;top:2px;right:2px;min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:var(--teal);color:#fff;font-size:10px;font-weight:700;font-style:normal;display:grid;place-items:center;box-shadow:0 0 0 2px #202124}
 .mob-only{display:none}

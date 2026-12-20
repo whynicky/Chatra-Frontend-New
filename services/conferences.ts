@@ -8,6 +8,7 @@ export type AttendanceStatus = 'present' | 'partial' | 'absent'
 export interface Conference {
   id: number
   class_id: number | null
+  avatar_lesson_id: number | null
   audience: ConferenceAudience
   title: string
   description: string
@@ -17,6 +18,7 @@ export interface Conference {
   scheduled_at: string | null
   started_at: string | null
   ended_at: string | null
+  created_at: string
   peak_participants: number
   created_by: number
 }
@@ -45,6 +47,7 @@ export interface ConferencePage {
 
 export interface ConferenceInput {
   audience?: ConferenceAudience
+  avatar_lesson_id?: number | null
   mode?: ConferenceMode
   title: string
   description?: string

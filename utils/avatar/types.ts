@@ -18,7 +18,7 @@ export interface LessonScript {
   slides: LessonSlide[]
 }
 
-export type TextMode = 'lecture' | 'resume' | 'textQuestion'
+export type TextMode = 'lecture' | 'resume' | 'textQuestion' | 'questionReady'
 
 /** Что контроллер отправляет аватару на каждом шаге занятия. */
 export function lessonMessage(script: LessonScript, index: number, mode: TextMode, question?: string) {

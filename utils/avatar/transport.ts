@@ -85,6 +85,8 @@ export class BrowserLessonConnection implements LessonConnection {
     private events: ConnectionEvents,
     private deviceId: string,
     private tokens: SessionTokens,
+    private captureMicrophone = true,
+    private onMicrophoneTrack?: (track: MediaStreamTrack) => void,
   ) {}
 
   async open() {
@@ -98,26 +100,29 @@ export class BrowserLessonConnection implements LessonConnection {
 
   private async openProviders() {
     const signal = this.abort.signal;
-    if (!navigator.mediaDevices?.getUserMedia) {
+    if (this.captureMicrophone && !navigator.mediaDevices?.getUserMedia) {
       throw new ConnectionError("Микрофон недоступен. Откройте сайт по защищённому адресу (HTTPS) и разрешите доступ.");
     }
-    try {
-      const permission = navigator.mediaDevices.getUserMedia(microphoneConstraints(this.deviceId)).then((stream) => {
-        if (signal.aborted) stream.getTracks().forEach((track) => track.stop());
-        signal.throwIfAborted();
-        this.stream = stream;
-        this.setMic(false);
-        stream.getAudioTracks().forEach((track) => {
-          track.addEventListener("ended", () => {
-            if (!signal.aborted) this.events.failure("Микрофон отключился. Подключите его и начните занятие снова.");
-          }, { once: true });
+    if (this.captureMicrophone) {
+      try {
+        const permission = navigator.mediaDevices.getUserMedia(microphoneConstraints(this.deviceId)).then((stream) => {
+          if (signal.aborted) stream.getTracks().forEach((track) => track.stop());
+          signal.throwIfAborted();
+          this.stream = stream;
+          this.setMic(false);
+          stream.getAudioTracks().forEach((track) => {
+            this.onMicrophoneTrack?.(track);
+            track.addEventListener("ended", () => {
+              if (!signal.aborted) this.events.failure("Микрофон отключился. Подключите его и начните занятие снова.");
+            }, { once: true });
+          });
+          return stream;
         });
-        return stream;
-      });
-      await withDeadline(permission, signal, 25_000, "Браузер не получил разрешение на микрофон. Разрешите доступ и повторите.");
-    } catch (error) {
-      if (error instanceof ConnectionError) throw error;
-      throw new ConnectionError(microphoneError(error));
+        await withDeadline(permission, signal, 25_000, "Браузер не получил разрешение на микрофон. Разрешите доступ и повторите.");
+      } catch (error) {
+        if (error instanceof ConnectionError) throw error;
+        throw new ConnectionError(microphoneError(error));
+      }
     }
 
     // Mint Gemini first: a rejected key should not start a Simli media session.
@@ -170,17 +175,19 @@ export class BrowserLessonConnection implements LessonConnection {
     await this.openGemini(token, model);
     this.audio.muted = true;
 
-    const captureReady = startMicCapture(this.stream!, PCM_RATE_16K, MIC_CHUNK_MS, (pcm) => {
-      if (!signal.aborted && this.micEnabled) this.events.mic(pcm);
-    }, signal).then((capture) => {
-      if (signal.aborted) capture.stop();
-      signal.throwIfAborted();
-      return capture;
-    });
-    try {
-      this.capture = await withDeadline(captureReady, signal, 5_000, "Микрофон не начал захват. Проверьте настройки браузера.");
-    } catch {
-      throw new ConnectionError("Не удалось подготовить захват микрофона. Проверьте настройки браузера.");
+    if (this.captureMicrophone) {
+      const captureReady = startMicCapture(this.stream!, PCM_RATE_16K, MIC_CHUNK_MS, (pcm) => {
+        if (!signal.aborted && this.micEnabled) this.events.mic(pcm);
+      }, signal).then((capture) => {
+        if (signal.aborted) capture.stop();
+        signal.throwIfAborted();
+        return capture;
+      });
+      try {
+        this.capture = await withDeadline(captureReady, signal, 5_000, "Микрофон не начал захват. Проверьте настройки браузера.");
+      } catch {
+        throw new ConnectionError("Не удалось подготовить захват микрофона. Проверьте настройки браузера.");
+      }
     }
     return model;
   }

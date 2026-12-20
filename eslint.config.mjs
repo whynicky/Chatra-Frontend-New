@@ -11,6 +11,22 @@ export default [
     ],
   },
   js.configs.recommended,
+  {
+    files: ['video-demo/scripts/**/*.mjs'],
+    languageOptions: {
+      globals: {
+        Buffer: 'readonly', console: 'readonly', document: 'readonly',
+        DOMMatrixReadOnly: 'readonly', fetch: 'readonly', getComputedStyle: 'readonly',
+        localStorage: 'readonly', process: 'readonly', setTimeout: 'readonly', URL: 'readonly', window: 'readonly',
+      },
+    },
+    rules: {
+      // These standalone capture scripts intentionally embed browser snippets
+      // and may leave convenience helpers unused in a particular recording run.
+      'no-empty': ['error', { allowEmptyCatch: true }],
+      'no-unused-vars': 'off',
+    },
+  },
   ...vue.configs['flat/essential'],
   {
     files: ['**/*.ts'],

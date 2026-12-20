@@ -5,6 +5,8 @@ export type AvatarLanguage = 'ru' | 'en' | 'kk'
 
 export type RenderStatus = 'none' | 'pending' | 'rendering' | 'ready' | 'failed'
 
+export interface LectureSyncState { index: number; time: number; playing: boolean; sentAt: number; seq: number; ended?: boolean }
+
 export interface AvatarLesson {
   id: number
   lecture_id: number
@@ -64,6 +66,11 @@ export const useAvatarLessonsSvc = () => {
     /** id лекций класса, у которых есть доступное занятие с аватаром. */
     lectureIdsWithAvatar: async (classId: number): Promise<number[]> => {
       const { data } = await api.get('/avatar-lessons', { params: { class_id: classId } })
+      return Array.isArray(data) ? data : []
+    },
+
+    streamable: async (classId: number): Promise<AvatarLesson[]> => {
+      const { data } = await api.get('/avatar-lessons/streamable', { params: { class_id: classId } })
       return Array.isArray(data) ? data : []
     },
 

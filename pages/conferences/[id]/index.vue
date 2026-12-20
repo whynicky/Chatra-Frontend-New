@@ -38,10 +38,10 @@
             </div>
 
             <div v-if="conf.status !== 'ended'" class="cd-cta">
-              <NuxtLink v-if="conf.status === 'live' || conf.can_manage" :to="`/conferences/${conf.id}/room`" class="cd-join">
-                {{ conf.status === 'live' ? t('conf.join_cta') : t('conf.start_cta') }}
+              <NuxtLink v-if="canJoinRoom" :to="`/conferences/${conf.id}/room`" class="cd-join">
+                {{ conf.status === 'live' || !conf.can_manage ? t('conf.join_cta') : t('conf.start_cta') }}
               </NuxtLink>
-              <p v-else class="cd-wait">{{ t('conf.not_started') }}</p>
+              <p v-else class="cd-wait">{{ canStudentStartLecture ? `${t('conf.lecture_scheduled')} ${formatWhen(conf.scheduled_at, lang)}` : t('conf.not_started') }}</p>
             </div>
           </section>
 
@@ -121,7 +121,7 @@ import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from '~/composables/useI18n'
 import { useToast } from '~/composables/useToast'
 import { useAuthStore } from '~/stores/auth.store'
-import { useConferencesSvc, formatDuration, formatWhen, type ConferenceDetail, type AttendanceReport } from '~/services/conferences'
+import { useConferencesSvc, formatDuration, formatWhen, parseServerDate, type ConferenceDetail, type AttendanceReport } from '~/services/conferences'
 
 definePageMeta({ layout: 'default' })
 const route = useRoute()
@@ -134,12 +134,19 @@ const id = computed(() => Number(route.params.id))
 const conf = ref<ConferenceDetail | null>(null)
 const report = ref<AttendanceReport | null>(null)
 const loading = ref(true)
+const now = ref(Date.now())
 const showEdit = ref(false)
 const tab = ref<string>(route.query.tab === 'people' ? 'people' : 'info')
 let poll: ReturnType<typeof setInterval> | null = null
 
 const link = computed(() => (import.meta.client ? `${location.origin}/conferences/${id.value}` : ''))
 const whenText = computed(() => conf.value ? formatWhen(conf.value.scheduled_at || conf.value.started_at, lang.value) : '')
+const canStudentStartLecture = computed(() => !!conf.value
+  && conf.value.status === 'scheduled'
+  && !!conf.value.avatar_lesson_id
+  && conf.value.audience === 'class'
+  && (!conf.value.scheduled_at || (parseServerDate(conf.value.scheduled_at)?.getTime() ?? 0) <= now.value))
+const canJoinRoom = computed(() => !!conf.value && (conf.value.status === 'live' || conf.value.can_manage || canStudentStartLecture.value))
 const durationText = computed(() => {
   const m = conf.value?.duration_minutes ?? 0
   return m < 60 ? `${m} ${t('conf.unit_min')}` : `${Math.floor(m / 60)} ${t('conf.unit_h')}${m % 60 ? ` ${m % 60} ${t('conf.unit_min')}` : ''}`
@@ -153,6 +160,7 @@ const attendeeList = computed(() => (report.value?.students ?? []).filter(s => s
 const mine = computed(() => report.value?.students.find(s => s.user_id === auth.user?.id) ?? null)
 
 const load = async (silent = false) => {
+  now.value = Date.now()
   try {
     conf.value = await svc.get(id.value)
     if (conf.value.status !== 'scheduled') report.value = await svc.report(id.value).catch(() => null)

@@ -41,6 +41,19 @@
             </span>
           </label>
 
+          <label v-if="!isStaff && classId" class="fld">
+            <span class="lbl">{{ t('conf.avatar_lecture') }}</span>
+            <span class="inp">
+              <select v-model.number="avatarLessonId" :disabled="lessonsLoading || (!!conference && conference.status !== 'scheduled')">
+                <option :value="0">{{ t('conf.avatar_lecture_none') }}</option>
+                <option v-for="lesson in avatarLessons" :key="lesson.id" :value="lesson.id">
+                  {{ lesson.title || t('avatar.card_title') }} · {{ lesson.avatar_name }}
+                </option>
+              </select>
+            </span>
+            <small class="cf-hint">{{ lessonsLoading ? t('conf.avatar_lecture_loading') : avatarLessons.length ? t('conf.avatar_lecture_hint') : t('conf.avatar_lecture_empty') }}</small>
+          </label>
+
           <label class="fld">
             <span class="lbl">{{ t('conf.name') }}</span>
             <span class="inp">
@@ -127,11 +140,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useI18n } from '~/composables/useI18n'
 import { useAuthStore } from '~/stores/auth.store'
 import { useToast } from '~/composables/useToast'
 import { useConferencesSvc, toServerDate, toLocalInput, type Conference, type ConferenceMode } from '~/services/conferences'
+import { useAvatarLessonsSvc, type AvatarLesson } from '~/services/avatarLessons'
 
 const props = defineProps<{
   /** Фиксированный предмет (страница предмета). Без него показываем выбор. */
@@ -146,6 +160,7 @@ const { t, lang } = useI18n()
 const auth = useAuthStore()
 const toast = useToast()
 const svc = useConferencesSvc()
+const avatarSvc = useAvatarLessonsSvc()
 const DURATIONS = [30, 45, 60, 90, 120, 180]
 
 const ICON = (inner: string) => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`
@@ -155,17 +170,31 @@ const MODES: { key: ConferenceMode; icon: string }[] = [
   { key: 'audio', icon: ICON('<path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2M12 19v4M8 23h8"/>') },
 ]
 
-const classId = ref<number>(props.fixedClass || (props.classes?.length === 1 ? props.classes[0].id : 0))
+const classId = ref<number>(props.conference?.class_id || props.fixedClass || (props.classes?.length === 1 ? props.classes[0].id : 0))
 const title = ref(props.conference?.title ?? '')
 const description = ref(props.conference?.description ?? '')
 const scheduled = ref(toLocalInput(props.conference?.scheduled_at ?? null))
 const duration = ref<number>(props.conference?.duration_minutes ?? 0)
 const mode = ref<ConferenceMode>(props.conference?.mode ?? 'video')
+const avatarLessons = ref<AvatarLesson[]>([])
+const avatarLessonId = ref(props.conference?.avatar_lesson_id ?? 0)
+const lessonsLoading = ref(false)
 // Выбор аудитории — только при создании «общей» конференции (не со страницы предмета и не при редактировании).
 const canPickAudience = computed(() => !props.conference && !props.fixedClass && auth.isTeacher)
 const audience = ref<'class' | 'staff'>(props.conference?.audience ?? 'class')
 const isStaff = computed(() => audience.value === 'staff')
 const saving = ref(false)
+
+watch([classId, isStaff], async ([id, staff]) => {
+  avatarLessons.value = []
+  if (!id || staff) { avatarLessonId.value = 0; return }
+  lessonsLoading.value = true
+  try {
+    avatarLessons.value = await avatarSvc.streamable(id)
+    if (avatarLessonId.value && !avatarLessons.value.some(l => l.id === avatarLessonId.value)) avatarLessonId.value = 0
+  } catch { avatarLessons.value = [] }
+  finally { lessonsLoading.value = false }
+}, { immediate: true })
 
 const className = computed(() => props.classes?.find(c => c.id === (props.fixedClass || classId.value))?.name ?? '')
 const locale = computed(() => (lang.value === 'kk' ? 'kk-KZ' : lang.value === 'en' ? 'en-GB' : 'ru-RU'))
@@ -186,6 +215,7 @@ const submit = async () => {
   try {
     const body = {
       mode: mode.value,
+      avatar_lesson_id: avatarLessonId.value || null,
       title: title.value.trim(),
       description: description.value.trim(),
       scheduled_at: scheduled.value ? toServerDate(scheduled.value) : null,
@@ -215,6 +245,7 @@ const submit = async () => {
 .cf-x::after{transform:rotate(-45deg)}
 .cf-x:hover{background:var(--glass);color:var(--text1)}
 .cf-scroll{flex:1;min-height:0;overflow-y:auto;padding:14px 30px 8px;display:grid;gap:18px;align-content:start}
+.cf-hint{font-size:12px;line-height:1.45;color:var(--text3)}
 .fld{display:grid;gap:8px;border:0;padding:0;margin:0;min-width:0}
 .lbl{font-size:13px;font-weight:700;color:var(--text2);padding:0}
 .inp{display:flex;align-items:center;gap:10px;padding:0 14px;border-radius:14px;border:1.5px solid var(--border2);background:var(--surface);color:var(--text4);transition:border-color .15s,box-shadow .15s}
