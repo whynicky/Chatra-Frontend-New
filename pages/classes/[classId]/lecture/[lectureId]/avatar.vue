@@ -1,6 +1,11 @@
 <template>
   <div class="av-wrap">
-    <div v-if="loading || !avatar" class="av-center"><div class="spin-ring"></div></div>
+    <div v-if="loading || (!avatar && !avatarError)" class="av-center"><div class="spin-ring"></div></div>
+    <div v-else-if="!avatar && avatarError" class="av-center av-empty">
+      <p>{{ t('avatar.unavailable') }}</p>
+      <button class="btn btn-white" @click="reloadAvatar">{{ t('avatar.materials.retry') }}</button>
+      <button class="btn btn-white" @click="close">{{ t('avatar.back_to_lecture') }}</button>
+    </div>
     <AvatarRecordedPlayer
       v-else-if="avatar.lesson && avatar.lesson.render_status === 'ready'"
       :key="avatar.lesson.id + ':' + avatar.lesson.updated_at"
@@ -37,7 +42,7 @@ definePageMeta({ layout: 'default' })
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
-const { avatar, loading, classId, reloadAvatar } = useLectureData()
+const { avatar, avatarError, loading, classId, reloadAvatar } = useLectureData()
 const lectureId = computed(() => Number(route.params.lectureId))
 // Пока видео записывается, раз в несколько секунд проверяем статус.
 let timer: ReturnType<typeof setInterval> | undefined

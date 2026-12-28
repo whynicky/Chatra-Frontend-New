@@ -11,6 +11,7 @@ export interface LectureDataCtx {
   classId: ComputedRef<number>
   /** Занятие с аватаром этой лекции (null — ещё не загружено). */
   avatar: Ref<AvatarLessonState | null>
+  avatarError: Ref<boolean>
   reloadAvatar: () => Promise<void>
 }
 

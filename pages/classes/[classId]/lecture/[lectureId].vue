@@ -90,9 +90,10 @@ const post = ref<LecturePost | null>(null)
 // Занятие с аватаром: его сбой не должен ломать страницу самой лекции.
 const avatarSvc = useAvatarLessonsSvc()
 const avatar = ref<AvatarLessonState | null>(null)
+const avatarError = ref(false)
 const reloadAvatar = async () => {
-  try { avatar.value = await avatarSvc.forLecture(lectureId.value) }
-  catch { avatar.value = null }
+  try { avatar.value = await avatarSvc.forLecture(lectureId.value); avatarError.value = false }
+  catch { avatarError.value = true }
 }
 
 const load = async () => {
@@ -118,7 +119,7 @@ onMounted(() => {
 const files = computed(() => post.value ? extractFilesFromText(getFullBody(post.value)) : [])
 const description = computed(() => post.value ? renderBody(stripFilesFromText(getFullBody(post.value))) : '')
 
-provideLectureData({ post, files, loading, classId, avatar, reloadAvatar })
+provideLectureData({ post, files, loading, classId, avatar, avatarError, reloadAvatar })
 
 const hasActiveFile = computed(() => route.params.fileIndex != null)
 // Справа открывается либо файл материала, либо занятие с аватаром (и его редактор).

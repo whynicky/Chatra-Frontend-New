@@ -252,6 +252,70 @@ test('teacher can access a class and open the assignment workflow', async ({ pag
   await expect(dialog).toBeHidden()
 })
 
+test('avatar creation uses the lecture attachments once', async ({ page }) => {
+  await mockApi(page, { role: 'teacher', withClass: true })
+  const uploads: string[] = []
+  let imported: Record<string, string> | undefined
+  await page.route('http://localhost:8000/api/**', async route => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: corsHeaders })
+    if (path === '/api/upload/' && request.method() === 'POST') {
+      const name = request.postDataBuffer()?.toString().includes('slides.pdf') ? 'slides.pdf' : 'script.txt'
+      uploads.push(name)
+      return json(route, { file_url: 'http://localhost:8000/api/uploads/' + name })
+    }
+    if (path === '/api/posts/create' && request.method() === 'POST') return json(route, { id: 10 })
+    if (path === '/api/avatar-lessons/by-lecture/10/import-materials') {
+      imported = request.postDataJSON()
+      return json(route, { id: 30 })
+    }
+    return route.fallback()
+  })
+  await page.goto('/classes/1?tab=lectures')
+  await page.getByRole('button', { name: 'Лекция', exact: true }).click()
+  await expect(page).toHaveURL(/\/classes\/1\/create-lecture$/)
+  await expect(page.getByRole('radio', { name: /Обычная лекция/ })).toBeChecked()
+  await page.getByRole('radio', { name: /Лекция с аватаром/ }).check()
+  await page.getByLabel('Тема лекции').fill('Введение')
+  const publish = page.getByRole('button', { name: 'Опубликовать лекцию' })
+  await expect(publish).toBeDisabled()
+  await page.getByLabel('Презентация', { exact: true }).setInputFiles(
+    { name: 'slides.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') })
+  await expect(publish).toBeDisabled()
+  await page.getByLabel('Текст для озвучки', { exact: true }).setInputFiles(
+    { name: 'script.txt', mimeType: 'text/plain', buffer: Buffer.from('Слайд 1\nТекст лекции.') })
+  await expect(publish).toBeEnabled()
+  await publish.click()
+  await expect.poll(() => imported?.script_url).toContain('script.txt')
+  expect(imported?.presentation_url).toContain('slides.pdf')
+  expect(uploads).toEqual(['slides.pdf', 'script.txt'])
+})
+
+test('avatar editor displays attached materials without slide cards', async ({ page }) => {
+  await mockApi(page, { role: 'teacher', withClass: true })
+  await page.route('http://localhost:8000/api/**', async route => {
+    const path = new URL(route.request().url()).pathname
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: corsHeaders })
+    if (path === '/api/posts/') return json(route, [{
+      id: 10, title: '[LECTURE][1] Введение', created_at: '2026-10-10T10:00:00',
+      body: JSON.stringify({ content: '', files: [
+        'http://localhost:8000/api/uploads/slides.pdf#slides.pdf',
+        'http://localhost:8000/api/uploads/script.txt#script.txt',
+      ] }),
+    }])
+    if (path === '/api/avatar-lessons/by-lecture/10') return json(route, { lesson: null, can_edit: true })
+    return route.fallback()
+  })
+  await page.goto('/classes/1/lecture/10/avatar-edit')
+  const editor = page.locator('.editor')
+  await expect(editor.getByText('Материалы лекции')).toBeVisible()
+  await expect(editor.getByText('slides.pdf', { exact: true })).toBeVisible()
+  await expect(editor.getByText('script.txt', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Подготовить запись' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: /с помощью ии|добавить слайд/i })).toHaveCount(0)
+})
+
 test('public shell does not fetch the PDF worker', async ({ page }) => {
   await mockApi(page, { authenticated: false })
   const fetched: string[] = []

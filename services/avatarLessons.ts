@@ -79,22 +79,10 @@ export const useAvatarLessonsSvc = () => {
       return data
     },
 
-    /** ИИ-черновик слайдов по материалам лекции (ничего не сохраняет). */
-    generate: async (lectureId: number, language: AvatarLanguage, slidesCount: number): Promise<{ title: string; slides: LessonSlide[] }> => {
-      const { data } = await api.post(`/avatar-lessons/by-lecture/${lectureId}/generate`,
-        { language, slides_count: slidesCount }, { timeout: 90_000 })
-      return data
-    },
-
-    /** Лекция из файлов: презентация (pptx/pdf) и/или текст (docx/txt/md). Видео запишется в фоне. */
-    importFiles: async (lectureId: number, files: { presentation?: File | null; script?: File | null; language?: AvatarLanguage; avatarName?: string }): Promise<AvatarLesson> => {
-      const form = new FormData()
-      if (files.presentation) form.append('presentation', files.presentation)
-      if (files.script) form.append('script', files.script)
-      form.append('language', files.language ?? 'ru')
-      if (files.avatarName) form.append('avatar_name', files.avatarName)
-      form.append('publish', 'true')
-      const { data } = await api.post(`/avatar-lessons/by-lecture/${lectureId}/import`, form, { timeout: 180_000 })
+    importMaterials: async (lectureId: number, body: {
+      presentation_url: string; script_url: string; language: AvatarLanguage; avatar_name: string; publish: boolean
+    }): Promise<AvatarLesson> => {
+      const { data } = await api.post(`/avatar-lessons/by-lecture/${lectureId}/import-materials`, body, { timeout: 180_000 })
       return data
     },
 

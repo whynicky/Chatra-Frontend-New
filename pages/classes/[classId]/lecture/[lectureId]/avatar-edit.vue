@@ -1,11 +1,18 @@
 <template>
   <div class="av-wrap">
-    <div v-if="loading || !avatar" class="av-center"><div class="spin-ring"></div></div>
+    <div v-if="loading || (!avatar && !avatarError)" class="av-center"><div class="spin-ring"></div></div>
+    <div v-else-if="!avatar && avatarError" class="av-center av-empty">
+      <p>{{ t('avatar.unavailable') }}</p>
+      <button class="btn btn-white" @click="reloadAvatar">{{ t('avatar.materials.retry') }}</button>
+      <button class="btn btn-white" @click="close">{{ t('avatar.back_to_lecture') }}</button>
+    </div>
     <AvatarLessonEditor
       v-else-if="avatar.can_edit"
       :lecture-id="lectureId"
       :existing="avatar.lesson"
       :lecture-title="lectureTitle"
+      :files="files"
+      :refresh-error="avatarError"
       @saved="onSaved"
       @refresh="reloadAvatar"
       @deleted="onDeleted"
@@ -31,7 +38,7 @@ definePageMeta({ layout: 'default' })
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
-const { post, avatar, loading, classId, reloadAvatar } = useLectureData()
+const { post, files, avatar, avatarError, loading, classId, reloadAvatar } = useLectureData()
 const lectureId = computed(() => Number(route.params.lectureId))
 const lectureTitle = computed(() => cleanLectureTitle(post.value?.title || ''))
 const base = computed(() => `/classes/${classId.value}/lecture/${lectureId.value}`)

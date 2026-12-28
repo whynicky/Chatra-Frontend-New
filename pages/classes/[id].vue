@@ -79,7 +79,7 @@
                обеих плиток — как в приложении (равный вес действий, без
                выделения одной из них цветом). -->
           <div class="tab-action-bar" v-if="canManage && ['lectures','assignments'].includes(tab)">
-            <button class="quick-action-btn" @click="showCreate = true">
+            <button class="quick-action-btn" @click="router.push(`/classes/${classId}/create-lecture`)">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 014 4v14a3 3 0 00-3-3H2z"/><path d="M22 3h-6a4 4 0 00-4 4v14a3 3 0 013-3h7z"/></svg>
               {{ t('class.lecture_btn') }}
             </button>
@@ -324,7 +324,6 @@
     </div>
 
     <Transition name="modal">
-      <LazyCreatePostModal v-if="showCreate" :class-id="classId" @close="showCreate = false" @created="onPostCreated" />
     </Transition>
     <Transition name="modal">
       <LazyCreateAssignmentModal v-if="showCreateAssignment" :class-id="classId" @close="showCreateAssignment = false" @created="onAssignmentCreated" />
@@ -567,7 +566,7 @@
           </div>
           <div class="edit-field">
             <label class="field-label">{{ lang==='ru'?'ДОБАВИТЬ / ЗАМЕНИТЬ ФАЙЛ':'ADD / REPLACE FILE' }}</label>
-            <input type="file" style="display:none" ref="editPostFi" multiple accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt,.zip,.ppt,.pptx" @change="onEditPostPick" />
+            <input type="file" style="display:none" ref="editPostFi" multiple accept="image/*,.pdf,.doc,.docx,.rtf,.xls,.xlsx,.txt,.md,.ppt,.pptx" @change="onEditPostPick" />
             <button class="btn btn-white" style="width:100%;justify-content:center" @click="editPostFi?.click()">
               {{ lang==='ru'?'Выбрать файл...':'Choose file...' }}
             </button>
@@ -726,7 +725,6 @@ const tab = ref<'lectures' | 'assignments' | 'ai'>('lectures')
 const coverCollapsed = ref(false)
 const contextSidebarCollapsed = ref(false)
 watch(tab, () => { coverCollapsed.value = false })
-const showCreate = ref(false)
 const showCreateAssignment = ref(false)
 const allPosts = ref<any[]>([])
 // Лекции этого класса, у которых есть занятие с аватаром (значок в списке).
@@ -1042,8 +1040,6 @@ const regenerateCode = async () => {
     regeneratingCode.value = false
   }
 }
-
-const onPostCreated = (p: any) => { allPosts.value.unshift(p) }
 
 // ── Item card "⋮" menu (edit/delete) — shared by lectures/assignments ──
 const openItemMenu = ref<string | null>(null)
