@@ -62,18 +62,6 @@
             </span>
           </label>
 
-          <fieldset class="fld" :disabled="!!conference && conference.status !== 'scheduled'">
-            <legend class="lbl">{{ t('conf.format') }}</legend>
-            <div class="modes">
-              <label v-for="m in MODES" :key="m.key" :class="['mode', { on: mode === m.key }]">
-                <input v-model="mode" type="radio" name="cf-mode" :value="m.key" />
-                <span class="mi" v-html="m.icon"></span>
-                <b>{{ t('conf.mode.' + m.key) }}</b>
-                <small>{{ t('conf.mode_' + m.key + '_sub') }}</small>
-              </label>
-            </div>
-          </fieldset>
-
           <div class="fld">
             <label class="lbl" for="cf-when">{{ t('conf.date_time') }}</label>
             <span class="inp">
@@ -114,7 +102,6 @@
         <div class="pv">
           <div class="pv-top">
             <span class="pv-status">{{ t('conf.status.scheduled') }}</span>
-            <span class="pv-mode">{{ t('conf.mode.' + mode) }}</span>
           </div>
           <div :class="['pv-title', { empty: !title.trim() }]">{{ title.trim() || t('conf.title_ph') }}</div>
           <div v-if="isStaff" class="pv-sub lock"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>{{ t('conf.staff_only') }}</div>
@@ -144,7 +131,7 @@ import { ref, computed, watch } from 'vue'
 import { useI18n } from '~/composables/useI18n'
 import { useAuthStore } from '~/stores/auth.store'
 import { useToast } from '~/composables/useToast'
-import { useConferencesSvc, toServerDate, toLocalInput, type Conference, type ConferenceMode } from '~/services/conferences'
+import { useConferencesSvc, toServerDate, toLocalInput, type Conference } from '~/services/conferences'
 import { useAvatarLessonsSvc, type AvatarLesson } from '~/services/avatarLessons'
 
 const props = defineProps<{
@@ -163,19 +150,12 @@ const svc = useConferencesSvc()
 const avatarSvc = useAvatarLessonsSvc()
 const DURATIONS = [30, 45, 60, 90, 120, 180]
 
-const ICON = (inner: string) => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`
-const MODES: { key: ConferenceMode; icon: string }[] = [
-  { key: 'video', icon: ICON('<polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/>') },
-  { key: 'practice', icon: ICON('<path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.870M16 3.130a4 4 0 010 7.750"/>') },
-  { key: 'audio', icon: ICON('<path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2M12 19v4M8 23h8"/>') },
-]
 
 const classId = ref<number>(props.conference?.class_id || props.fixedClass || (props.classes?.length === 1 ? props.classes[0].id : 0))
 const title = ref(props.conference?.title ?? '')
 const description = ref(props.conference?.description ?? '')
 const scheduled = ref(toLocalInput(props.conference?.scheduled_at ?? null))
 const duration = ref<number>(props.conference?.duration_minutes ?? 0)
-const mode = ref<ConferenceMode>(props.conference?.mode ?? 'video')
 const avatarLessons = ref<AvatarLesson[]>([])
 const avatarLessonId = ref(props.conference?.avatar_lesson_id ?? 0)
 const lessonsLoading = ref(false)
@@ -214,7 +194,6 @@ const submit = async () => {
   saving.value = true
   try {
     const body = {
-      mode: mode.value,
       avatar_lesson_id: avatarLessonId.value || null,
       title: title.value.trim(),
       description: description.value.trim(),
@@ -264,16 +243,6 @@ const submit = async () => {
 .aud.on .mi{background:var(--teal);color:#fff}
 .aud:has(input:focus-visible){outline:3px solid rgba(var(--teal-rgb),.4)}
 .pv-sub.lock{display:inline-flex;align-items:center;gap:6px;color:var(--teal-d);font-weight:600}
-.modes{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-.mode{position:relative;display:grid;gap:4px;align-content:start;padding:14px;border-radius:16px;border:1.5px solid var(--border2);background:var(--surface);cursor:pointer;transition:border-color .15s,background .15s,transform .15s}
-.mode:hover{border-color:rgba(var(--teal-rgb),.5)}
-.mode input{position:absolute;opacity:0;pointer-events:none}
-.mode .mi{width:38px;height:38px;border-radius:12px;background:var(--glass2);color:var(--text3);display:flex;align-items:center;justify-content:center;margin-bottom:4px;transition:background .15s,color .15s}
-.mode b{font-size:14px;color:var(--text1)}
-.mode small{font-size:12px;color:var(--text3);line-height:1.35}
-.mode.on{border-color:var(--teal);background:var(--teal-l)}
-.mode.on .mi{background:var(--teal);color:#fff}
-.mode:has(input:focus-visible){outline:3px solid rgba(var(--teal-rgb),.4)}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chips button{padding:7px 13px;border-radius:99px;border:1px solid var(--border2);background:var(--surface);color:var(--text2);font-size:13px;font-weight:600;cursor:pointer;transition:background .15s,border-color .15s}
 .chips button:hover{border-color:var(--teal);color:var(--teal-d)}
@@ -293,7 +262,6 @@ const submit = async () => {
 .pv{background:#fff;border-radius:20px;padding:18px;box-shadow:0 18px 34px -18px rgba(6,63,74,.45);display:grid;gap:8px}
 .pv-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .pv-status{padding:3px 10px;border-radius:99px;background:var(--teal-l);color:var(--teal-d);font-size:12px;font-weight:700}
-.pv-mode{font-size:12px;color:var(--text3)}
 .pv-title{font-size:18px;font-weight:800;letter-spacing:-.02em;color:var(--text1);line-height:1.2;overflow-wrap:anywhere}
 .pv-title.empty{color:var(--text4);font-weight:600}
 .pv-sub{font-size:13px;color:var(--text3)}
@@ -307,9 +275,7 @@ const submit = async () => {
 @media (max-width:820px){
   .cf{grid-template-columns:minmax(0,1fr)}
   .cf-right{display:none}
-  .modes,.auds{grid-template-columns:1fr}
-  .mode{grid-template-columns:44px 1fr;column-gap:12px;align-items:center}
-  .mode .mi{grid-row:1/3;margin:0}
+  .auds{grid-template-columns:1fr}
   .cf-head,.cf-scroll,.cf-foot{padding-left:18px;padding-right:18px}
 }
 @media (prefers-reduced-motion:reduce){.mini-spin{animation:none}}

@@ -61,7 +61,6 @@
                   <span class="chips">
                     <span v-if="!classId && c.class_id" class="chip"><i :style="{ background: tint(c.class_id) }"></i>{{ c.class_name }}</span>
                     <span v-else-if="!c.class_id" class="chip staff"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>{{ t('conf.staff_only') }}</span>
-                    <span class="chip mode">{{ t('conf.mode.' + c.mode) }}</span>
                   </span>
                 </span>
                 <span class="end">

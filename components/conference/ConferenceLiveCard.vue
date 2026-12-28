@@ -4,7 +4,6 @@
 
     <div class="lc-top">
       <span class="tag"><i v-if="kind === 'live'"></i>{{ kind === 'live' ? t('conf.status.live') : t('conf.next_up') }}</span>
-      <span class="mode">{{ t('conf.mode.' + item.mode) }}</span>
     </div>
 
     <h3>{{ item.title }}</h3>
@@ -70,9 +69,6 @@ const clock = computed(() => {
 .live .tag{color:#9bf0ff}
 .next .tag{color:var(--teal-d)}
 .tag i{width:8px;height:8px;border-radius:50%;background:#ff6b5e;box-shadow:0 0 0 0 rgba(255,107,94,.6);animation:lcp 1.6s infinite}
-.mode{font-size:12px;padding:3px 10px;border-radius:99px}
-.live .mode{background:rgba(255,255,255,.12);color:rgba(255,255,255,.85)}
-.next .mode{background:var(--glass2);color:var(--text3)}
 h3{position:relative;margin:10px 0 0;font-size:24px;font-weight:800;letter-spacing:-.02em;line-height:1.15;overflow-wrap:anywhere}
 .sub{position:relative;margin:0;font-size:14px;opacity:.7}
 .lc-bottom{position:relative;display:flex;align-items:flex-end;gap:16px;margin-top:20px;flex-wrap:wrap}

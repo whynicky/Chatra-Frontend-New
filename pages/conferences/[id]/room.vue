@@ -1,5 +1,5 @@
 <template>
-  <div class="room" @click="leaveMenu = false">
+  <div class="room" @click="leaveMenu = false; reactOpen = false">
     <div v-if="state === 'connecting'" class="room-msg"><div class="spin-ring"></div><p>{{ t('conf.connecting') }}</p></div>
     <div v-else-if="state !== 'ready'" class="room-msg">
       <p>{{ state === 'waiting' ? t('conf.waiting') : state === 'ended' ? t('conf.ended_msg') : errorText }}</p>
@@ -139,6 +139,12 @@
             <button :class="['rb', { off: !camOn }]" :disabled="!canVideo" :title="t('conf.cam')" :aria-label="t('conf.cam')" @click="toggleCam"><ConfIcon :name="camOn ? 'video' : 'video-off'" /></button>
             <button v-if="canShareUi" :class="['rb', 'share-btn', { on: screenOn }]" :title="t('conf.screen')" :aria-label="t('conf.screen')" @click="toggleScreen"><ConfIcon name="screen" /></button>
             <button :class="['rb', { on: handUp }]" :title="t('conf.hand')" :aria-label="t('conf.hand')" @click="toggleHand"><ConfIcon name="hand" /></button>
+            <div class="react-wrap" @click.stop>
+              <button :class="['rb', 'react-btn', { on: reactOpen }]" :title="t('conf.react')" :aria-label="t('conf.react')" @click="reactOpen = !reactOpen">👏</button>
+              <div v-if="reactOpen" class="react-menu">
+                <button v-for="e in REACTIONS" :key="e" :aria-label="e" @click="sendReaction(e)">{{ e }}</button>
+              </div>
+            </div>
             <button class="rb mob-only" :class="{ on: panel === 'people' }" :title="t('conf.people')" :aria-label="t('conf.people')" @click="togglePanel('people')">
               <ConfIcon name="users" /><em v-if="hands.size" class="badge">{{ hands.size }}</em>
             </button>
@@ -164,6 +170,11 @@
           </button>
         </div>
       </footer>
+      <div class="reactions" aria-live="polite">
+        <span v-for="r in floating" :key="r.id" class="react-float" :style="{ left: r.x + '%' }">
+          {{ r.emoji }}<small>{{ r.name }}</small>
+        </span>
+      </div>
     </template>
     <div ref="audioBox" class="audio-box"></div>
   </div>
@@ -223,12 +234,25 @@ const qaRemoteVideoTrack = ref<MediaStreamTrack | null>(null)
 const lectureIndex = ref(0)
 const lectureAutoStartAt = ref<number | null>(null)
 let lastLectureSync: LectureSyncState | null = null
-const mode = ref<'video' | 'practice' | 'audio'>('video')
 const isHost = ref(false)
 const canVideo = ref(true)
 const canScreen = ref(true)
 const panel = ref<'people' | 'chat' | null>(null)
 const hands = ref(new Set<string>())
+const REACTIONS = ['👏', '👍', '❤️', '😂', '🎉', '🤔']
+const reactOpen = ref(false)
+const floating = ref<{ id: number; emoji: string; name: string; x: number }[]>([])
+let reactSeq = 0
+const showReaction = (emoji: string, name: string) => {
+  const id = ++reactSeq
+  floating.value = [...floating.value.slice(-19), { id, emoji, name, x: Math.round(Math.random() * 70) }]
+  setTimeout(() => { floating.value = floating.value.filter(r => r.id !== id) }, 3000)
+}
+const sendReaction = (emoji: string) => {
+  reactOpen.value = false
+  sendData({ t: 'reaction', emoji })
+  showReaction(emoji, t('conf.you'))
+}
 const handUp = ref(false)
 const messages = ref<{ id: number; name: string; text: string; own: boolean; time: string }[]>([])
 const unreadChat = ref(0)
@@ -395,6 +419,8 @@ const onData = (payload: Uint8Array, p?: Participant, _kind?: unknown, topic?: s
   if (m.t === 'chat' && typeof m.text === 'string') {
     messages.value.push({ id: ++msgSeq, name: p.name || p.identity, text: m.text.slice(0, 500), own: false, time: nowHM() })
     if (panel.value === 'chat') scrollChat(); else unreadChat.value++
+  } else if (m.t === 'reaction' && typeof m.emoji === 'string' && REACTIONS.includes(m.emoji)) {
+    showReaction(m.emoji, p.name || p.identity)
   } else if (m.t === 'hand') {
     const next = new Set(hands.value)
     m.up ? next.add(p.identity) : next.delete(p.identity)
@@ -589,7 +615,6 @@ onMounted(async () => {
       const lessons = await avatarSvc.streamable(res.conference.class_id).catch(() => [])
       avatarLesson.value = lessons.find(item => item.id === res.conference.avatar_lesson_id) ?? null
     }
-    mode.value = res.conference.mode
     isHost.value = res.is_host
     canVideo.value = res.can_video
     canScreen.value = res.can_screen_share
@@ -654,10 +679,10 @@ onMounted(async () => {
       resizeObs = new ResizeObserver(([e]) => { stageBox.value = { w: Math.floor(e.contentRect.width), h: Math.floor(e.contentRect.height) } })
       resizeObs.observe(stageEl.value)
     }
-    // Ведущий входит с микрофоном (и камерой в видеоконференции); студенты — с выключенными.
+    // Ведущий входит с микрофоном и камерой; студенты — с выключенными микрофоном.
     if (isHost.value && !avatarLesson.value) {
       await room.localParticipant.setMicrophoneEnabled(true).catch(() => toast.err(t('conf.media_denied')))
-      if (mode.value === 'video') await room.localParticipant.setCameraEnabled(true).catch(() => {})
+      await room.localParticipant.setCameraEnabled(true).catch(() => {})
     }
     syncLocal()
     clock = setInterval(() => { elapsed.value = formatDuration(Math.max(0, Math.floor((Date.now() - startedAt) / 1000))) }, 1000)
@@ -820,6 +845,16 @@ button{font-family:inherit}
 .leave-menu button:hover{background:#3c4043}
 .leave-menu .danger{color:#f28b82}
 .audio-box{display:none}
+.react-wrap{position:relative;display:flex}
+.react-btn{font-size:22px;line-height:1}
+.react-menu{position:absolute;bottom:58px;left:50%;transform:translateX(-50%);display:flex;gap:4px;padding:6px;background:#2d2f33;border-radius:99px;box-shadow:0 10px 32px rgba(0,0,0,.5);z-index:8;white-space:nowrap}
+.react-menu button{width:40px;height:40px;border-radius:50%;border:0;background:transparent;font-size:22px;cursor:pointer}
+.react-menu button:hover{background:#3c4043}
+.reactions{position:absolute;right:20px;bottom:100px;width:140px;height:260px;pointer-events:none;z-index:9;overflow:hidden}
+.react-float{position:absolute;bottom:0;display:flex;flex-direction:column;align-items:center;font-size:34px;animation:rise 3s ease-out forwards}
+.react-float small{margin-top:2px;padding:1px 7px;border-radius:8px;background:rgba(32,33,36,.75);color:#e8eaed;font-size:11px;font-weight:600;white-space:nowrap}
+@keyframes rise{0%{transform:translateY(0);opacity:0}10%{opacity:1}85%{opacity:1}100%{transform:translateY(-240px);opacity:0}}
+@media (prefers-reduced-motion:reduce){.react-float{animation-duration:.01s}}
 @media (max-width:760px){
   .top{display:flex}
   .body{padding:0 6px;gap:0}

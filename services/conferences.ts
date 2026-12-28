@@ -1,6 +1,5 @@
 import { useApi } from './api'
 
-export type ConferenceMode = 'video' | 'practice' | 'audio'
 export type ConferenceStatus = 'scheduled' | 'live' | 'ended'
 export type ConferenceAudience = 'class' | 'staff'
 export type AttendanceStatus = 'present' | 'partial' | 'absent'
@@ -13,7 +12,6 @@ export interface Conference {
   title: string
   description: string
   duration_minutes: number | null
-  mode: ConferenceMode
   status: ConferenceStatus
   scheduled_at: string | null
   started_at: string | null
@@ -48,7 +46,6 @@ export interface ConferencePage {
 export interface ConferenceInput {
   audience?: ConferenceAudience
   avatar_lesson_id?: number | null
-  mode?: ConferenceMode
   title: string
   description?: string
   scheduled_at?: string | null
@@ -129,7 +126,7 @@ export const useConferencesSvc = () => {
       (await api.get('/conferences/mine', { params: { ...params, status: params.status || undefined, class_id: params.class_id || undefined, audience: params.audience || undefined, q: params.q || undefined } })).data,
     get: async (id: number): Promise<ConferenceDetail> => (await api.get(`/conferences/${id}`)).data,
     update: async (id: number, body: Partial<ConferenceInput>): Promise<ConferenceDetail> => (await api.patch(`/conferences/${id}`, body)).data,
-    create: async (body: ConferenceInput & { class_id?: number | null; mode?: ConferenceMode }): Promise<Conference> =>
+    create: async (body: ConferenceInput & { class_id?: number | null }): Promise<Conference> =>
       (await api.post('/conferences', body)).data,
     join: async (id: number): Promise<JoinResult> => (await api.post(`/conferences/${id}/join`)).data,
     leave: async (id: number) => { await api.post(`/conferences/${id}/leave`) },
