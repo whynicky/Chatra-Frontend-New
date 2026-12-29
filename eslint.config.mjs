@@ -29,6 +29,27 @@ export default [
   },
   ...vue.configs['flat/essential'],
   {
+    files: ['video-demo/scripts/*.mjs'],
+    languageOptions: {
+      globals: {
+        Buffer: 'readonly', console: 'readonly', fetch: 'readonly',
+        process: 'readonly', setTimeout: 'readonly', URL: 'readonly',
+      },
+    },
+    rules: {
+      'no-empty': ['error', { allowEmptyCatch: true }],
+    },
+  },
+  {
+    files: ['video-demo/scripts/record.mjs'],
+    languageOptions: {
+      globals: {
+        document: 'readonly', DOMMatrixReadOnly: 'readonly',
+        getComputedStyle: 'readonly', localStorage: 'readonly', window: 'readonly',
+      },
+    },
+  },
+  {
     files: ['**/*.ts'],
     languageOptions: {
       parser: tsParser,
