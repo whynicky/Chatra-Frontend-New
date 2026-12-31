@@ -1,22 +1,13 @@
 <template>
   <div class="assignment-page-screen" aria-labelledby="create-assignment-title">
-      <div class="sheet-grabber"></div>
-
-      <div class="modal-head" :class="{ 'page-head': fullPage }">
-        <div class="modal-head-wash" aria-hidden="true"></div>
-        <div class="modal-head-l">
-          <div class="modal-ico">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-          </div>
-          <div class="modal-head-txt">
-            <div id="create-assignment-title" class="modal-title">Новое задание</div>
-            <div id="create-assignment-subtitle" class="modal-sub">Заполните данные задания</div>
-          </div>
-        </div>
-        <button class="modal-close" aria-label="Закрыть" :disabled="saving" @click="saving || $emit('close')">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      <header class="assignment-head">
+        <button class="back-link" type="button" :disabled="saving" @click="$emit('close')">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m15 18-6-6 6-6"/></svg>
+          К заданиям
         </button>
-      </div>
+        <h1 id="create-assignment-title">Новое задание</h1>
+        <p>Добавьте описание, материалы и критерии оценивания.</p>
+      </header>
 
       <div class="modal-body" :class="{ 'page-body': fullPage }">
         <div class="assignment-layout">
@@ -349,10 +340,11 @@ const submit = async () => {
    шапки и подвала, утопленное тело формы и белые карточки полей внутри —
    как в сгруппированных формах iOS. */
 .assignment-page-screen { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--bg); animation: assignment-page-enter .24s cubic-bezier(.2,.75,.25,1) both; }
-.page-head { width: min(100%, 1370px); margin-inline: auto; padding: 24px clamp(20px, 4vw, 64px) 18px; }
-.page-head .modal-title { font-size: clamp(26px, 3vw, 36px); letter-spacing: -.04em; }
-.page-head .modal-sub { font-size: 14px; }
-.page-head .modal-close { width: 42px; height: 42px; }
+.assignment-head { width: min(100%, 1370px); margin: 0 auto; padding: 22px clamp(20px, 4vw, 64px) 10px; }
+.assignment-head .back-link { display: inline-flex; align-items: center; gap: 5px; color: var(--text3); font-size: 14px; font-weight: 600; }
+.assignment-head .back-link:hover { color: var(--teal-d); }
+.assignment-head h1 { margin: 20px 0 5px; color: var(--text1); font-size: clamp(28px, 3.4vw, 42px); font-weight: 760; line-height: 1.15; letter-spacing: -.045em; }
+.assignment-head p { margin: 0; color: var(--text3); font-size: 15px; line-height: 1.55; }
 .page-body { display: block; flex: 1; min-height: 0; overflow-y: auto; padding: 26px clamp(20px, 4vw, 64px) 42px; }
 .assignment-layout { width: min(100%, 1260px); margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); align-items: start; gap: 22px; }
 .assignment-main, .assignment-side { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
@@ -596,7 +588,7 @@ const submit = async () => {
   .criterion-row { grid-template-columns: 20px 1fr auto 28px; gap: 6px; }
 }
 @media (max-width:768px) {
-  .page-head { padding: 18px 20px 14px; }
+  .assignment-head { padding: 18px 20px 8px; }
   .page-body { padding: 16px 16px 24px; }
   .assignment-layout { grid-template-columns: 1fr; gap: 14px; }
   .assignment-main, .assignment-side { gap: 14px; }
