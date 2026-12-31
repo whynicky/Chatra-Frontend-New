@@ -3,6 +3,11 @@ export default defineNuxtConfig({
   devtools: { enabled: false },
   compatibilityDate: '2025-05-01',
   modules: ['@pinia/nuxt'],
+  // On macOS, watching large dependency trees can exhaust the native watcher
+  // descriptors; subsequent esbuild child-process launches then fail with
+  // EBADF. Polling avoids opening one native descriptor per watched path.
+  watchers: { chokidar: { usePolling: true, interval: 1000 } },
+  vite: { server: { watch: { usePolling: true, interval: 1000 } } },
   css: ['~/assets/css/main.css', '~/assets/css/feed.css', 'katex/dist/katex.min.css'],
   components: [{ path: '~/components', pathPrefix: false }],
   runtimeConfig: {

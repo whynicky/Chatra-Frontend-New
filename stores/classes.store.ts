@@ -6,6 +6,7 @@ import { sameFilePath } from '~/composables/useFileUrl'
 // Не чаще раза в минуту — молчаливое обновление в фоне, а не при каждом
 // заходе на страницу.
 const STALE_MS = 60_000
+let ensurePromise: Promise<void> | null = null
 
 const pinnedKey = (userId: number) => `_pinned_subjects_${userId}`
 
@@ -101,26 +102,30 @@ export const useClassesStore = defineStore('classes', {
     async ensure(force = false) {
       const stale = Date.now() - this.lastFetch > STALE_MS
       if (this.loaded && !force && !stale) return
+      if (ensurePromise) return ensurePromise
       const classesSvc = useClassesSvc()
       const postsSvc = usePostsSvc()
-      const [classes, posts] = await Promise.all([classesSvc.list(), postsSvc.list()])
-      // Подписи (exp/sig) в cover_image/cover_thumbnail пересчитываются бэкендом
-      // при каждом запросе, даже если сам файл не менялся — если подставлять их
-      // как есть, каждое фоновое обновление каталога заставляло бы браузер
-      // перекачивать те же обложки заново. Оставляем прежний URL, пока путь
-      // файла совпадает.
-      this.list = classes.map(c => {
-        const prev = this.list.find(p => p.id === c.id)
-        if (!prev) return c
-        return {
-          ...c,
-          cover_image: sameFilePath(prev.cover_image, c.cover_image) ? prev.cover_image : c.cover_image,
-          cover_thumbnail: sameFilePath(prev.cover_thumbnail, c.cover_thumbnail) ? prev.cover_thumbnail : c.cover_thumbnail,
-        }
-      })
-      this.posts = posts
-      this.loaded = true
-      this.lastFetch = Date.now()
+      ensurePromise = (async () => {
+        const [classes, posts] = await Promise.all([classesSvc.list(), postsSvc.list()])
+        // Подписи (exp/sig) в cover_image/cover_thumbnail пересчитываются бэкендом
+        // при каждом запросе, даже если сам файл не менялся — если подставлять их
+        // как есть, каждое фоновое обновление каталога заставляло бы браузер
+        // перекачивать те же обложки заново. Оставляем прежний URL, пока путь
+        // файла совпадает.
+        this.list = classes.map(c => {
+          const prev = this.list.find(p => p.id === c.id)
+          if (!prev) return c
+          return {
+            ...c,
+            cover_image: sameFilePath(prev.cover_image, c.cover_image) ? prev.cover_image : c.cover_image,
+            cover_thumbnail: sameFilePath(prev.cover_thumbnail, c.cover_thumbnail) ? prev.cover_thumbnail : c.cover_thumbnail,
+          }
+        })
+        this.posts = posts
+        this.loaded = true
+        this.lastFetch = Date.now()
+      })()
+      try { await ensurePromise } finally { ensurePromise = null }
     },
 
     upsert(cls: ClassResponse) {

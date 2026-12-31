@@ -1,8 +1,8 @@
 <template>
-  <AppDialog overlay-class="overlay" panel-class="modal" labelledby="create-assignment-title" describedby="create-assignment-subtitle" :busy="saving" @close="$emit('close')">
+  <div class="assignment-page-screen" aria-labelledby="create-assignment-title">
       <div class="sheet-grabber"></div>
 
-      <div class="modal-head">
+      <div class="modal-head" :class="{ 'page-head': fullPage }">
         <div class="modal-head-wash" aria-hidden="true"></div>
         <div class="modal-head-l">
           <div class="modal-ico">
@@ -18,7 +18,12 @@
         </button>
       </div>
 
-      <div class="modal-body">
+      <div class="modal-body" :class="{ 'page-body': fullPage }">
+        <div class="assignment-layout">
+          <div class="assignment-main">
+            <section class="assignment-card details-card">
+              <div class="section-heading"><span class="section-step">01</span><div><h2>Содержание</h2><p>Сформулируйте задание и добавьте инструкции</p></div></div>
+              <div class="details-fields">
         <div class="field">
           <label class="field-label">Название задания<span class="req">*</span></label>
           <AutoTextarea v-model="form.title" class="inp" :max-height="110" placeholder="Например: Контрольная работа по теме..." />
@@ -28,6 +33,12 @@
           <label class="field-label">Описание задания</label>
           <textarea v-model="form.description" class="inp inp-ta" rows="3" placeholder="Подробное описание, требования, инструкции..."></textarea>
         </div>
+
+              </div>
+            </section>
+
+            <section class="assignment-card materials-card">
+              <div class="section-heading"><span class="section-step">02</span><div><h2>Материалы</h2><p>Добавьте файлы задания и, при необходимости, эталон</p></div></div>
 
         <div class="field">
           <label class="field-label">Прикрепить файлы к заданию</label>
@@ -102,13 +113,20 @@
             <span>Загрузка эталонных решений...</span>
           </div>
         </div>
+            </section>
+          </div>
 
+          <aside class="assignment-side">
+            <section class="assignment-card deadline-card">
+              <div class="section-heading"><span class="section-step">03</span><div><h2>Срок сдачи</h2><p>Когда ученикам нужно отправить работу</p></div></div>
         <div class="field">
-          <label class="field-label">Дедлайн</label>
-          <input v-model="form.deadline" type="datetime-local" class="inp" />
+              <input v-model="form.deadline" type="datetime-local" class="inp" aria-label="Дата и время дедлайна" />
         </div>
+            </section>
 
-        <div class="field">
+            <section class="assignment-card criteria-card">
+              <div class="section-heading"><span class="section-step">04</span><div><h2>Оценивание</h2><p>Критерии и распределение баллов</p></div></div>
+        <div class="field criteria-field">
           <div class="criteria-head">
             <label class="field-label">Критерии оценивания</label>
             <button class="crit-add" @click="addCriterion">
@@ -136,10 +154,12 @@
             </div>
           </div>
         </div>
+            </section>
+          </aside>
+        </div>
+          </div>
 
-      </div>
-
-      <div class="modal-foot">
+      <div class="modal-foot" :class="{ 'page-foot': fullPage }">
         <button class="btn btn-white" :disabled="saving" @click="$emit('close')">Отмена</button>
         <button class="btn btn-teal" :disabled="!canSubmit || saving" @click="submit">
           <div v-if="saving" class="spinner"></div>
@@ -147,7 +167,7 @@
           Создать задание
         </button>
       </div>
-  </AppDialog>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -159,7 +179,7 @@ import { withNameFragment } from '~/composables/useAttachments'
 import { ACCEPT_ATTR, validateFiles } from '~/composables/useFileUploadValidation'
 
 const emit = defineEmits(['close', 'created'])
-const props = defineProps<{ classId: number }>()
+const props = defineProps<{ classId: number; fullPage?: boolean }>()
 const svc = useAssignmentsSvc()
 const uploadSvc = useUploadSvc()
 const toast = useToast()
@@ -328,12 +348,44 @@ const submit = async () => {
 /* Та же ступень поверхностей, что и на странице задания: белые «шасси»
    шапки и подвала, утопленное тело формы и белые карточки полей внутри —
    как в сгруппированных формах iOS. */
-:deep(.modal) {
-  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-2xl);
-  padding: 0; width: 100%; max-width: 880px; max-height: 94vh;
-  display: flex; flex-direction: column; box-shadow: var(--sh-lg); overflow: hidden;
-}
-.sheet-grabber { display: none; }
+.assignment-page-screen { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--bg); animation: assignment-page-enter .24s cubic-bezier(.2,.75,.25,1) both; }
+.page-head { width: min(100%, 1370px); margin-inline: auto; padding: 24px clamp(20px, 4vw, 64px) 18px; }
+.page-head .modal-title { font-size: clamp(26px, 3vw, 36px); letter-spacing: -.04em; }
+.page-head .modal-sub { font-size: 14px; }
+.page-head .modal-close { width: 42px; height: 42px; }
+.page-body { display: block; flex: 1; min-height: 0; overflow-y: auto; padding: 26px clamp(20px, 4vw, 64px) 42px; }
+.assignment-layout { width: min(100%, 1260px); margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); align-items: start; gap: 22px; }
+.assignment-main, .assignment-side { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.assignment-side { position: sticky; top: 14px; }
+.assignment-card { min-width: 0; padding: 23px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); box-shadow: 0 1px 2px rgba(20,35,40,.025), 0 8px 22px rgba(20,35,40,.035); }
+.section-heading { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 20px; }
+.section-step { display: grid; place-items: center; flex: 0 0 32px; height: 32px; border-radius: 9px; background: color-mix(in srgb, var(--teal-l) 62%, var(--surface)); color: var(--teal-d); font-size: 11px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.section-heading h2 { margin: 0; color: var(--text1); font-size: 17px; font-weight: 720; letter-spacing: -.02em; line-height: 1.25; }
+.section-heading p { margin: 4px 0 0; color: var(--text4); font-size: 12px; line-height: 1.45; }
+.details-fields { display: flex; flex-direction: column; gap: 16px; }
+.assignment-card .field-label { padding-left: 0; color: var(--text3); font-size: 12px; font-weight: 680; letter-spacing: 0; text-transform: none; }
+.assignment-card .inp { font-size: 14px; box-shadow: none; }
+.assignment-card .inp-ta { min-height: 116px; }
+.assignment-card .file-drop { min-height: 106px; padding: 15px; border-radius: 12px; }
+.materials-card > .field { margin-top: 14px; }
+.materials-card > .field:first-of-type { margin-top: 0; }
+.ref-section { padding: 15px; border-radius: 13px; background: var(--surface2); }
+.ref-section .field-label { color: var(--text2); }
+.deadline-card .section-heading { margin-bottom: 16px; }
+.deadline-card .inp { min-height: 44px; }
+.criteria-card { padding-bottom: 18px; }
+.criteria-card .section-heading { margin-bottom: 16px; }
+.criteria-field { gap: 10px; }
+.criteria-field > .field-label { display: none; }
+.criteria-hint { padding: 8px 10px; border-radius: 9px; background: var(--surface2); color: var(--text3); }
+.criteria-list { gap: 7px; }
+.criterion-row { grid-template-columns: 22px minmax(0, 1fr) auto 28px; gap: 7px; padding: 8px; border-radius: 10px; }
+.criterion-pts { padding: 3px 8px; }
+.page-body .drop-hint { font-size: 11px; }
+.page-foot { justify-content: flex-end; padding: 14px max(24px, calc((100vw - 1240px) / 2)) calc(14px + env(safe-area-inset-bottom, 0px)); }
+.page-foot > .btn { min-width: 150px; min-height: 46px; }
+.page-foot > .btn-teal { min-width: 210px; }
+@keyframes assignment-page-enter { from { opacity: .6; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
 .modal-head {
   position: relative; flex-shrink: 0; margin: 0;
@@ -543,4 +595,20 @@ const submit = async () => {
   .modal-foot { padding: 10px 13px calc(18px + env(safe-area-inset-bottom, 0px)); }
   .criterion-row { grid-template-columns: 20px 1fr auto 28px; gap: 6px; }
 }
+@media (max-width:768px) {
+  .page-head { padding: 18px 20px 14px; }
+  .page-body { padding: 16px 16px 24px; }
+  .assignment-layout { grid-template-columns: 1fr; gap: 14px; }
+  .assignment-main, .assignment-side { gap: 14px; }
+  .assignment-side { position: static; }
+  .assignment-card { padding: 17px; border-radius: 13px; }
+  .section-heading { margin-bottom: 16px; }
+  .page-foot { flex-direction: row; }
+  .page-foot > .btn { width: auto; flex: 1; }
+}
+@media (min-width:769px) and (max-width:980px) {
+  .assignment-layout { grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; }
+  .assignment-card { padding: 18px; }
+}
+@media (prefers-reduced-motion: reduce) { .assignment-page-screen { animation: none; } }
 </style>

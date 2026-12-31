@@ -1,5 +1,5 @@
 <template>
-  <div class="cd-page">
+  <div class="cd-page" :class="{ 'ai-page': tab === 'ai' }">
 
     <div v-if="loading" class="full-load">
       <div class="spin-ring"></div>
@@ -83,7 +83,7 @@
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 014 4v14a3 3 0 00-3-3H2z"/><path d="M22 3h-6a4 4 0 00-4 4v14a3 3 0 013-3h7z"/></svg>
               {{ t('class.lecture_btn') }}
             </button>
-            <button class="quick-action-btn" @click="showCreateAssignment = true">
+            <button class="quick-action-btn" @click="router.push(`/classes/${classId}/create-assignment`)" :aria-label="t('class.assignment_btn')">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
               {{ t('class.assignment_btn') }}
             </button>
@@ -322,14 +322,6 @@
         <span>{{ lang==='ru'?'Удалить':lang==='kk'?'Жою':'Delete' }}</span>
       </button>
     </div>
-
-    <Transition name="modal">
-    </Transition>
-    <Transition name="modal">
-      <LazyCreateAssignmentModal v-if="showCreateAssignment" :class-id="classId" @close="showCreateAssignment = false" @created="onAssignmentCreated" />
-    </Transition>
-    <Transition name="modal">
-    </Transition>
 
     <!-- Class info hub — code, regenerate code, academic-year picker,
          entry point to rotation settings. Single gear button on the cover
@@ -725,7 +717,6 @@ const tab = ref<'lectures' | 'assignments' | 'ai'>('lectures')
 const coverCollapsed = ref(false)
 const contextSidebarCollapsed = ref(false)
 watch(tab, () => { coverCollapsed.value = false })
-const showCreateAssignment = ref(false)
 const allPosts = ref<any[]>([])
 // Лекции этого класса, у которых есть занятие с аватаром (значок в списке).
 const avatarSvc = useAvatarLessonsSvc()
@@ -1223,8 +1214,6 @@ const goAssignment = (a: Assignment) => {
   const cohort = teacherViewCohortId.value
   router.push(`/classes/${classId.value}/assignments/${a.id}${cohort != null ? '?cohort=' + cohort : ''}`)
 }
-const onAssignmentCreated = (a: Assignment) => { assignments.value.unshift(a); showCreateAssignment.value = false }
-
 // ── Resolve the item behind the open "⋮" menu, regardless of which list it's in ──
 const activeMenuItem = computed(() => {
   if (!openItemMenu.value) return null
@@ -1304,8 +1293,9 @@ onMounted(async () => {
 .tab-load{display:flex;justify-content:center;padding:60px}
 @keyframes spin{to{transform:rotate(360deg)}}
 
-.cd-layout{display:flex;flex:1;overflow:hidden;gap:0;position:relative}
-.cd-main{flex:1;display:flex;flex-direction:column;overflow:hidden;min-width:0}
+.cd-layout{display:flex;flex:1;min-height:0;overflow:hidden;gap:0;position:relative}
+.cd-main{flex:1;min-height:0;display:flex;flex-direction:column;overflow-x:hidden;overflow-y:auto;min-width:0;overscroll-behavior:contain}
+.cd-page.ai-page .cd-main{overflow:hidden}
 /* Правый сайдбар (рейтинг/дедлайн) остаётся в DOM даже на вкладке ИИ и
    схлопывается вместе с обложкой (см. .cd-sidebar-collapsed) — та же логика
    и тайминг, что у .page-header/.header-collapsed ниже, чтобы обе колонки
@@ -1418,8 +1408,8 @@ html.dark .tab-action-bar{box-shadow:0 8px 12px -10px rgba(0,0,0,.4)}
 .quick-action-btn:hover{background:var(--surface3)}
 .quick-action-btn:active{transform:scale(.97)}
 
-.tab-content{flex:1;overflow-y:auto;padding:20px 24px;display:flex;flex-direction:column;gap:14px}
-.tab-content.ai-mode{padding:0;overflow:hidden}
+.tab-content{flex:0 0 auto;overflow:visible;padding:20px 24px;display:flex;flex-direction:column;gap:14px}
+.tab-content.ai-mode{flex:1;min-height:0;padding:0;overflow:hidden}
 
 .items-list{display:flex;flex-direction:column;gap:9px}
 .item-row{display:flex;align-items:center;gap:14px;padding:14px 16px;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);cursor:pointer;transition:transform .2s cubic-bezier(.22,1,.36,1),box-shadow .2s ease,border-color .2s ease}
