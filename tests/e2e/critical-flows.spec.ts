@@ -245,11 +245,11 @@ test('teacher can access a class and open the assignment workflow', async ({ pag
   await expect(page.getByText('E2E Assignment', { exact: true })).toBeVisible()
 
   await page.getByRole('button', { name: 'Задание', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: 'Новое задание' })
-  await expect(dialog).toBeVisible()
-  await expectFullDialogWidth(page, dialog, 880)
-  await page.keyboard.press('Escape')
-  await expect(dialog).toBeHidden()
+  await expect(page).toHaveURL(/\/classes\/1\/create-assignment$/)
+  await expect(page.getByRole('heading', { name: 'Новое задание' })).toBeVisible()
+  await expect(page.locator('.sb')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Содержание' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Оценивание' })).toBeVisible()
 })
 
 test('avatar creation uses the lecture attachments once', async ({ page }) => {
