@@ -145,19 +145,19 @@
             </div>
           </div>
         </div>
+              <div class="assignment-actions">
+                <button class="assignment-cancel" type="button" :disabled="saving" @click="$emit('close')">Отмена</button>
+                <button class="btn btn-teal assignment-submit" type="button" :disabled="!canSubmit || saving" @click="submit">
+                  <div v-if="saving" class="spinner"></div>
+                  <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
+                  Создать задание
+                </button>
+              </div>
             </section>
           </aside>
         </div>
           </div>
 
-      <div class="modal-foot" :class="{ 'page-foot': fullPage }">
-        <button class="btn btn-white" :disabled="saving" @click="$emit('close')">Отмена</button>
-        <button class="btn btn-teal" :disabled="!canSubmit || saving" @click="submit">
-          <div v-if="saving" class="spinner"></div>
-          <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
-          Создать задание
-        </button>
-      </div>
   </div>
 </template>
 
@@ -376,9 +376,10 @@ const submit = async () => {
 .criterion-row { grid-template-columns: 22px minmax(0, 1fr) auto 28px; gap: 7px; padding: 8px; border-radius: 10px; }
 .criterion-pts { padding: 3px 8px; }
 .page-body .drop-hint { font-size: 11px; }
-.page-foot { justify-content: flex-end; width: min(100%, 1260px); margin: 0 auto; padding: 0 clamp(20px, 4vw, 64px) 32px; border: 0; background: transparent; }
-.page-foot > .btn { min-width: 150px; min-height: 46px; }
-.page-foot > .btn-teal { min-width: 210px; }
+.assignment-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 20px; padding-top: 17px; border-top: 1px solid var(--border); }
+.assignment-cancel { padding: 10px 12px; color: var(--text3); font-size: 13px; font-weight: 650; }
+.assignment-cancel:hover:not(:disabled) { color: var(--text1); }
+.assignment-submit { min-height: 44px; padding-inline: 16px; }
 @keyframes assignment-page-enter { from { opacity: .6; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
 .modal-head {
@@ -597,8 +598,9 @@ const submit = async () => {
   .assignment-side { position: static; }
   .assignment-card { padding: 17px; border-radius: 13px; }
   .section-heading { margin-bottom: 16px; }
-  .page-foot { flex-direction: row; }
-  .page-foot > .btn { width: auto; flex: 1; }
+  .assignment-actions { align-items: stretch; flex-direction: column-reverse; }
+  .assignment-cancel { min-height: 40px; }
+  .assignment-submit { width: 100%; min-height: 46px; }
 }
 @media (min-width:769px) and (max-width:980px) {
   .assignment-layout { grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; }
