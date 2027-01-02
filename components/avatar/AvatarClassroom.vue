@@ -36,10 +36,10 @@
             <strong class="acr-name">{{ lesson.avatar_name }}</strong>
             <span class="acr-role">{{ t('avatar.teacher_label') }}</span>
           </div>
-          <div v-if="active" class="acr-mic" :data-mic="view.mic" role="status">
+          <div v-if="active && !textOnly" class="acr-mic" :data-mic="view.mic" role="status">
             <span class="acr-dot" />{{ micLabel }}
           </div>
-          <AvatarMicCheck v-else ref="micCheck" :device-id="deviceId" @select="selectDevice" />
+          <AvatarMicCheck v-else-if="!active" ref="micCheck" :device-id="deviceId" @select="selectDevice" />
           <p v-if="view.status === 'listening'" class="acr-hint">{{ t('avatar.listening_hint') }}</p>
         </div>
       </aside>
@@ -66,10 +66,11 @@
             <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
             {{ view.status === 'completed' || view.status === 'error' ? t('avatar.restart') : t('avatar.start') }}
           </button>
+          <button class="btn btn-white" @click="beginTextOnly">{{ t('avatar.start_text_only') }}</button>
         </template>
         <template v-else>
-          <button v-if="view.status === 'listening'" class="btn btn-teal" @click="controller?.finishVoice()">{{ t('avatar.finish_question') }}</button>
-          <button v-else class="btn btn-teal" :disabled="view.status !== 'lecturing'" @click="controller?.askVoice()">
+          <button v-if="!textOnly && view.status === 'listening'" class="btn btn-teal" @click="controller?.finishVoice()">{{ t('avatar.finish_question') }}</button>
+          <button v-else-if="!textOnly" class="btn btn-teal" :disabled="view.status !== 'lecturing'" @click="controller?.askVoice()">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v4"/></svg>
             {{ t('avatar.ask_voice') }}
           </button>
@@ -117,6 +118,7 @@ const question = ref('')
 const videoReady = ref(false)
 const journalError = ref(false)
 const deviceId = ref('')
+const textOnly = ref(false)
 const videoEl = ref<HTMLVideoElement | null>(null)
 const audioEl = ref<HTMLAudioElement | null>(null)
 const micCheck = ref<{ stop: () => void } | null>(null)
@@ -163,6 +165,13 @@ const saveQuestion = (record: QuestionRecord) => {
 }
 
 const begin = () => {
+  textOnly.value = false
+  micCheck.value?.stop()
+  controller?.start()
+}
+
+const beginTextOnly = () => {
+  textOnly.value = true
   micCheck.value?.stop()
   controller?.start()
 }
@@ -176,7 +185,9 @@ onMounted(() => {
   controller = new LessonController(
     (events) => {
       videoReady.value = false
-      return new BrowserLessonConnection(videoEl.value!, audioEl.value!, events, micDevice, svc.tokens(props.lesson.id))
+      return new BrowserLessonConnection(
+        videoEl.value!, audioEl.value!, events, micDevice, svc.tokens(props.lesson.id), !textOnly.value,
+      )
     },
     (v) => { view.value = v },
     { title: props.lesson.title, slides: props.lesson.slides },

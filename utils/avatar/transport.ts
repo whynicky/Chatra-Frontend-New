@@ -3,9 +3,6 @@ import { bytesToBase64, GeminiAudioToSimli, PCM_RATE_16K, startMicCapture, type 
 import { MIC_CHUNK_MS, microphoneConstraints, microphoneError } from "./microphone";
 import type { LiveContent, LiveRealtimeInput, SessionTokens } from "./types";
 
-const GEMINI_URL =
-  "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained";
-
 export interface LessonConnection {
   open(): Promise<string>;
   sendText(text: string): void;
@@ -24,12 +21,6 @@ export interface ConnectionEvents {
   mic(pcm: Int16Array): void;
   playback(speaking: boolean): void;
   failure(message: string): void;
-}
-
-interface GeminiUsage {
-  promptTokenCount?: number;
-  responseTokenCount?: number;
-  totalTokenCount?: number;
 }
 
 export class ConnectionError extends Error {}
@@ -77,7 +68,6 @@ export class BrowserLessonConnection implements LessonConnection {
   private ws?: WebSocket;
   private audioOut = new GeminiAudioToSimli();
   private micEnabled = false;
-  private usage = { prompt: 0, total: 0 };
 
   constructor(
     private video: HTMLVideoElement,
@@ -125,8 +115,6 @@ export class BrowserLessonConnection implements LessonConnection {
       }
     }
 
-    // Mint Gemini first: a rejected key should not start a Simli media session.
-    const { token, model } = await this.token(() => this.tokens.gemini(signal), "Gemini");
     const { session_token } = await this.token(() => this.tokens.simli(signal), "Simli");
     signal.throwIfAborted();
 
@@ -172,7 +160,7 @@ export class BrowserLessonConnection implements LessonConnection {
         }, { once: true });
       }
     }
-    await this.openGemini(token, model);
+    await this.openGemini(this.tokens.webLive());
     this.audio.muted = true;
 
     if (this.captureMicrophone) {
@@ -189,7 +177,7 @@ export class BrowserLessonConnection implements LessonConnection {
         throw new ConnectionError("Не удалось подготовить захват микрофона. Проверьте настройки браузера.");
       }
     }
-    return model;
+    return "server";
   }
 
   /** Ошибки токенов приходят с понятным текстом от нашего сервера. */
@@ -203,16 +191,16 @@ export class BrowserLessonConnection implements LessonConnection {
     }
   }
 
-  private async openGemini(token: string, model: string) {
+  private async openGemini(session: { url: string; accessToken: string }) {
     const signal = this.abort.signal;
-    const ws = new WebSocket(`${GEMINI_URL}?access_token=${encodeURIComponent(token)}`);
+    const ws = new WebSocket(session.url);
     this.ws = ws;
     ws.binaryType = "arraybuffer";
     let ready = false;
     const decoder = new TextDecoder();
     const setup = new Promise<void>((resolve, reject) => {
       ws.onopen = () => {
-        if (!signal.aborted) ws.send(JSON.stringify({ setup: { model: `models/${model}` } }));
+        if (!signal.aborted) ws.send(JSON.stringify({ access_token: session.accessToken }));
       };
       ws.onclose = (event) => {
         if (signal.aborted) return;
@@ -223,7 +211,7 @@ export class BrowserLessonConnection implements LessonConnection {
       };
       ws.onmessage = (event) => {
         if (signal.aborted) return;
-        let message: { setupComplete?: unknown; goAway?: unknown; serverContent?: LiveContent; usageMetadata?: GeminiUsage };
+        let message: { setupComplete?: unknown; goAway?: unknown; serverContent?: LiveContent; error?: { message?: string } };
         try {
           message = JSON.parse(typeof event.data === "string" ? event.data : decoder.decode(event.data));
         } catch {
@@ -234,7 +222,12 @@ export class BrowserLessonConnection implements LessonConnection {
           this.events.failure("Gemini завершает соединение по лимиту сеанса. Начните занятие снова.");
           return;
         }
-        if (message.usageMetadata) this.trackUsage(message.usageMetadata);
+        if (message.error) {
+          const error = new ConnectionError(message.error.message || "Сеанс Gemini отклонён.");
+          if (ready) this.events.failure(error.message);
+          else reject(error);
+          return;
+        }
         if (message.setupComplete) {
           ready = true;
           resolve();
@@ -242,24 +235,7 @@ export class BrowserLessonConnection implements LessonConnection {
         if (message.serverContent) this.events.content(message.serverContent);
       };
     });
-    await withDeadline(setup, signal, 10_000, "Gemini не подключился вовремя. Проверьте сеть и повторите.");
-  }
-
-  // Gemini присылает usageMetadata после каждого хода нарастающим итогом.
-  // Отправляем в статистику только прирост сразу, а не при закрытии: вкладку
-  // могут закрыть посреди занятия, и тогда отчёт при выходе бы не дошёл.
-  private trackUsage(meta: GeminiUsage) {
-    const total = Number(meta.totalTokenCount) || 0;
-    const prompt = Number(meta.promptTokenCount) || 0;
-    const dTotal = total - this.usage.total;
-    if (dTotal <= 0) return;
-    const dPrompt = Math.min(Math.max(prompt - this.usage.prompt, 0), dTotal);
-    this.usage = { total, prompt };
-    try {
-      this.tokens.report?.({ prompt_tokens: dPrompt, completion_tokens: dTotal - dPrompt });
-    } catch {
-      // статистика не должна ломать занятие
-    }
+    await withDeadline(setup, signal, 20_000, "Gemini не подключился вовремя. Проверьте сеть и повторите.");
   }
 
   private send(input: LiveRealtimeInput) {

@@ -120,6 +120,7 @@ export const translations: Record<string, Record<Lang, string>> = {
   'avatar.card_sub_student': { ru: 'Преподаватель-аватар проведёт занятие голосом: можно задавать вопросы вслух.', en: 'An AI teacher avatar walks you through the lecture. Ask questions out loud.', kk: 'Аватар-оқытушы дәрісті дауыспен өткізеді: сұрақтарды дауыстап қоюға болады.' },
   'avatar.card_sub_teacher': { ru: 'Запишите аватара по презентации и тексту этой лекции. Студенты смогут задавать вопросы по теме.', en: 'Record the avatar using this lecture’s presentation and script. Students can ask questions about the topic.', kk: 'Осы дәрістің презентациясы мен мәтіні бойынша аватарды жазыңыз. Студенттер тақырып бойынша сұрақ қоя алады.' },
   'avatar.start': { ru: 'Начать занятие', en: 'Start lesson', kk: 'Сабақты бастау' },
+  'avatar.start_text_only': { ru: 'Начать без микрофона', en: 'Start without microphone', kk: 'Микрофонсыз бастау' },
   'avatar.restart': { ru: 'Начать заново', en: 'Start over', kk: 'Қайта бастау' },
   'avatar.create': { ru: 'Настроить аватара', en: 'Set up avatar', kk: 'Аватарды баптау' },
   'avatar.edit': { ru: 'Редактировать', en: 'Edit', kk: 'Өңдеу' },

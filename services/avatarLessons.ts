@@ -1,5 +1,7 @@
 import { useApi } from './api'
 import type { LessonSlide, SessionTokens } from '~/utils/avatar/types'
+import { useAuthStore } from '~/stores/auth.store'
+import { useRuntimeConfig } from '#app'
 
 export type AvatarLanguage = 'ru' | 'en' | 'kk'
 
@@ -56,6 +58,8 @@ export const avatarErrorMessage = (e: any, fallback: string): string => {
 
 export const useAvatarLessonsSvc = () => {
   const api = useApi()
+  const apiBase = useRuntimeConfig().public.apiBase as string
+  const auth = useAuthStore()
 
   return {
     forLecture: async (lectureId: number): Promise<AvatarLessonState> => {
@@ -96,19 +100,14 @@ export const useAvatarLessonsSvc = () => {
       await api.delete(`/avatar-lessons/${lessonId}`)
     },
 
-    /** Токены сеанса: ключи Gemini/Simli остаются на сервере. */
+    /** Доступ к веб-сеансу и временный токен Simli. */
     tokens: (lessonId: number): SessionTokens => ({
-      gemini: async (signal) => {
-        try {
-          const { data } = await api.post(`/avatar-lessons/${lessonId}/gemini-token`, null, { signal })
-          return data
-        } catch (e: any) {
-          if (signal.aborted) throw signal.reason
-          throw new Error(avatarErrorMessage(e, 'Не удалось получить токен Gemini.'), { cause: e })
-        }
-      },
-      report: (usage) => {
-        api.post(`/avatar-lessons/${lessonId}/usage`, usage).catch(() => {})
+      webLive: () => {
+        const accessToken = auth.token
+        if (!accessToken) throw new Error('Войдите в аккаунт заново.')
+        const url = new URL(`${apiBase.replace(/\/$/, '')}/avatar-lessons/${lessonId}/web-live`, window.location.origin)
+        url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+        return { url: url.toString(), accessToken }
       },
       simli: async (signal) => {
         try {
